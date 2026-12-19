@@ -51,7 +51,7 @@ export function renderCareer() {
   const goalYr = g.year || String(new Date().getFullYear());
   $('#career-span').textContent = `${t.earliest_date} → ${t.latest_date} · ${t.total_archived.toLocaleString()} Fitbit/GH logs`;
 
-  const watchChain = (t.devices || []).map(([d]) => d.replace('Google Pixel Watch ', 'PW')).slice(0, 6).join(' · ');
+  const watchChain = (t.devices || []).map(([d]) => d.replace('Google Pixel Watch ', 'PW')).join(' · ');
   const bestM = prs.best_month;
   $('#career-kpi-grid').innerHTML = `
     <div class="card">

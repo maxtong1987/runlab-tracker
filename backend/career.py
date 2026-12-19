@@ -102,8 +102,10 @@ def compute_career_archive() -> dict:
         ex = dp.get("exercise") or {}
         et = ex.get("exerciseType") or ""
         sport = _map_sport(et)
-        dev = ((dp.get("dataSource") or {}).get("device") or {}).get("displayName") or "Watch"
-        devices_cnt[dev] = devices_cnt.get(dev, 0) + 1
+        raw_dev = (((dp.get("dataSource") or {}).get("device") or {}).get("displayName") or "").strip()
+        if raw_dev:
+            devices_cnt[raw_dev] = devices_cnt.get(raw_dev, 0) + 1
+        dev = raw_dev or "Manual / App"
 
         iv = ex.get("interval") or {}
         st_raw = iv.get("startTime") or ""
