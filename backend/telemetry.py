@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+import re
 import xml.etree.ElementTree as ET
 from datetime import datetime
 from pathlib import Path
@@ -14,30 +15,56 @@ import google_health  # type: ignore
 
 TELEMETRY_CACHE: dict[str, dict] = {}
 _TCX_NS = {"t": "http://www.garmin.com/xmlschemas/TrainingCenterDatabase/v2"}
+_SAFE_PREFIX_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9T._-]{0,63}$")
+_SAFE_DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 
 
 def clear_telemetry_cache() -> None:
     TELEMETRY_CACHE.clear()
 
 
+def _safe_tcx_prefix(raw: str) -> str:
+    """Restrict TCX filename prefixes to safe single-segment tokens (blocks traversal and glob metacharacters)."""
+    cleaned = raw.replace(":", "-").strip()
+    if not cleaned or ".." in cleaned or not _SAFE_PREFIX_RE.fullmatch(cleaned):
+        return ""
+    return cleaned
+
+
+def _safe_tcx_children(pattern: str) -> list[Path]:
+    root = TCX_DIR.resolve()
+    out: list[Path] = []
+    for candidate in sorted(TCX_DIR.glob(pattern)):
+        try:
+            resolved = candidate.resolve()
+            if resolved.is_file() and resolved.is_relative_to(root):
+                out.append(candidate)
+        except OSError:
+            continue
+    return out
+
+
 def find_tcx_files(start_time: str, date_str: str = "", run_type: str = "") -> list[Path]:
     """Locate matching TCX/GPX file(s) in data/tcx/."""
     if not start_time:
         return []
-    prefix = start_time[:19].replace(":", "-")
-    exact = sorted(list(TCX_DIR.glob(f"{prefix}*.tcx")) + list(TCX_DIR.glob(f"{prefix}*.gpx")))
-    if exact:
-        if run_type == "cross_train_bike" and date_str:
-            all_bike = sorted(TCX_DIR.glob(f"{date_str}*Biking*.tcx"))
-            if all_bike:
-                return all_bike
-        return exact
-    hm_prefix = start_time[:16].replace(":", "-")
-    near = sorted(list(TCX_DIR.glob(f"{hm_prefix}*.tcx")) + list(TCX_DIR.glob(f"{hm_prefix}*.gpx")))
-    if near:
-        return near
-    if run_type == "cross_train_bike" and date_str:
-        return sorted(TCX_DIR.glob(f"{date_str}*Biking*.tcx"))
+    safe_date = date_str.strip() if _SAFE_DATE_RE.fullmatch((date_str or "").strip()) else ""
+    prefix = _safe_tcx_prefix(start_time[:19])
+    if prefix:
+        exact = _safe_tcx_children(f"{prefix}*.tcx") + _safe_tcx_children(f"{prefix}*.gpx")
+        if exact:
+            if run_type == "cross_train_bike" and safe_date:
+                all_bike = _safe_tcx_children(f"{safe_date}*Biking*.tcx")
+                if all_bike:
+                    return all_bike
+            return exact
+    hm_prefix = _safe_tcx_prefix(start_time[:16])
+    if hm_prefix:
+        near = _safe_tcx_children(f"{hm_prefix}*.tcx") + _safe_tcx_children(f"{hm_prefix}*.gpx")
+        if near:
+            return near
+    if run_type == "cross_train_bike" and safe_date:
+        return _safe_tcx_children(f"{safe_date}*Biking*.tcx")
     return []
 
 
@@ -365,9 +392,15 @@ def get_or_fetch_archive_telemetry(gh_name: str, start_time: str, sport: str) ->
     if not tcx_bytes:
         return None, "Google Health did not return telemetry for this historical activity."
 
-    prefix = (start_time[:19] if start_time else gh_name.split("/")[-1]).replace(":", "-")
+    raw_prefix = start_time[:19] if start_time else gh_name.split("/")[-1]
+    prefix = _safe_tcx_prefix(raw_prefix) or _safe_tcx_prefix(gh_name.split("/")[-1])
+    if not prefix:
+        return None, "Invalid workout identifier for telemetry storage."
     tag = "Biking" if sport == "bike" else ("Running" if sport == "run_out" else "Archive")
-    dest = TCX_DIR / f"{prefix}_{tag}.tcx"
+    tcx_root = TCX_DIR.resolve()
+    dest = (tcx_root / f"{prefix}_{tag}.tcx").resolve()
+    if not dest.is_relative_to(tcx_root):
+        return None, "Invalid telemetry destination path."
     dest.write_bytes(tcx_bytes)
     TELEMETRY_CACHE.clear()
 
