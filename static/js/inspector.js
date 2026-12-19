@@ -1,7 +1,7 @@
 // Workout & Historical Archive Inspector: KPIs, Running Form strip, Pace/HR/Map chart, 1-min Cadence chart, Edit/Delete.
 
-import { $, api, css, efVal, esc, fmtPace, fmtTime, state, toast, typeInfo } from './state.js';
-import { drawCrosshair, getLttbCached, nearestByKey, setupCanvas } from './charts.js';
+import { $, $$, api, css, efVal, esc, fmtPace, fmtTime, state, toast, typeInfo } from './state.js';
+import { drawCrosshair, getLttbCached, nearestByKey, setupCanvas, smoothPairs } from './charts.js';
 import { openShareStudio } from './share.js';
 
 let onSwitchView = () => {};
@@ -182,6 +182,11 @@ function renderNoTelemetry() {
 
 function renderInspectorTelemetry(w, tel) {
   drawInspectorChart();
+  const ctrlBar = $('#insp-chart-controls');
+  const smoothWrap = $('#insp-smooth-wrap');
+  if (ctrlBar) ctrlBar.style.display = tel.mode === 'bike_map' ? 'none' : 'flex';
+  if (smoothWrap) smoothWrap.style.display = tel.mode === 'gps_run' ? 'flex' : 'none';
+
   if (tel.mode === 'gps_run') {
     $('#insp-table-title').textContent = '1 km Splits';
     $('#insp-hygiene').textContent = `${tel.ohr_glitches.length} OHR flag(s) · ${tel.dips.length} turn/dip(s)`;
@@ -260,6 +265,11 @@ export function drawInspectorChart() {
   const cEm = css('--emerald', '#10b981');
   const cAmb = css('--amber', '#f59e0b');
 
+  const ctrlBar = $('#insp-chart-controls');
+  const smoothWrap = $('#insp-smooth-wrap');
+  if (ctrlBar) ctrlBar.style.display = tel.mode === 'bike_map' ? 'none' : 'flex';
+  if (smoothWrap) smoothWrap.style.display = tel.mode === 'gps_run' ? 'flex' : 'none';
+
   if (tel.mode === 'gps_run') {
     const pad = { l: 46, r: 42, t: 18, b: 30 };
     const cw = w - pad.l - pad.r, ch = h - pad.t - pad.b;
@@ -297,14 +307,17 @@ export function drawInspectorChart() {
       ctx.globalAlpha = 1;
     });
 
-    // LTTB-simplified per-second rolling pace line (preserves surges/dips without sub-pixel noise)
-    const paceTarget = Math.max(90, Math.min(220, Math.round(cw * 0.22)));
+    // LTTB-simplified per-second pace line (user-tunable point count & optional pre-smoothing)
+    const rawMode = Boolean(state.inspLttbRaw);
+    const targetPts = rawMode ? 1e9 : Math.max(80, Math.min(2000, Number(state.inspLttbPts) || 450));
+    const smoothSec = useSec ? (Number(state.inspPaceSmooth) || 0) : 0;
     const rawPacePairs = [];
     for (let i = 0; i < series.length; i++) {
       const pv = getPace(series[i]);
       if (pv != null && pv > 150 && pv < 550) rawPacePairs.push([getKm(series[i]), pv]);
     }
-    const pacePts = getLttbCached(tel, 'pace', rawPacePairs, paceTarget);
+    const paceInput = smoothSec > 1 ? smoothPairs(rawPacePairs, smoothSec) : rawPacePairs;
+    const pacePts = rawMode ? paceInput : getLttbCached(tel, `pace_s${smoothSec}`, paceInput, targetPts);
     ctx.strokeStyle = cPace; ctx.lineWidth = 1.8; ctx.lineJoin = 'round'; ctx.beginPath();
     for (let i = 0; i < pacePts.length; i++) {
       const x = xK(pacePts[i][0]), y = yP(pacePts[i][1]);
@@ -313,13 +326,12 @@ export function drawInspectorChart() {
     ctx.stroke();
 
     // LTTB-simplified per-second HR line
-    const hrTarget = Math.max(120, Math.min(280, Math.round(cw * 0.28)));
     const rawHrPairs = [];
     for (let i = 0; i < series.length; i++) {
       const hv = getHr(series[i]);
       if (hv && hv >= 50) rawHrPairs.push([getKm(series[i]), hv]);
     }
-    const hrPts = getLttbCached(tel, 'hr', rawHrPairs, hrTarget);
+    const hrPts = rawMode ? rawHrPairs : getLttbCached(tel, 'hr', rawHrPairs, targetPts);
     ctx.strokeStyle = cHr; ctx.lineWidth = 2; ctx.lineJoin = 'round'; ctx.beginPath();
     for (let i = 0; i < hrPts.length; i++) {
       const x = xK(hrPts[i][0]), y = yH(hrPts[i][1]);
@@ -338,7 +350,9 @@ export function drawInspectorChart() {
     ctx.fillStyle = muted; ctx.textAlign = 'center'; ctx.textBaseline = 'top';
     const stepK = maxKm > 15 ? 3 : (maxKm > 8 ? 2 : 1);
     for (let k = 0; k <= Math.floor(maxKm); k += stepK) ctx.fillText(`${k}k`, xK(k), pad.t + ch + 8);
-    $('#insp-legend').innerHTML = `<span><span style="color:var(--accent)">■</span> Pace (LTTB, faster ↑) · <span style="color:var(--rose)">■</span> HR (bpm) · Bars = 1 km splits</span><span>${series.length.toLocaleString()} pts → LTTB ${pacePts.length}/${hrPts.length} · Hover for exact 1s readout</span>`;
+    const modeTag = rawMode ? `Raw ${pacePts.length}/${hrPts.length}` : `LTTB ${pacePts.length}/${hrPts.length}`;
+    const smTag = smoothSec > 1 ? ` · ${smoothSec}s smooth` : '';
+    $('#insp-legend').innerHTML = `<span><span style="color:var(--accent)">■</span> Pace (faster ↑${smTag}) · <span style="color:var(--rose)">■</span> HR (bpm) · Bars = 1 km splits</span><span>${series.length.toLocaleString()} pts → ${modeTag} · Hover for exact 1s readout</span>`;
   } else if (tel.mode === 'indoor_hr') {
     const pad = { l: 44, r: 16, t: 18, b: 30 };
     const cw = w - pad.l - pad.r, ch = h - pad.t - pad.b;
@@ -368,8 +382,9 @@ export function drawInspectorChart() {
       ctx.globalAlpha = 1;
     }
 
-    const hrTarget = Math.max(120, Math.min(280, Math.round(cw * 0.28)));
-    const drawPts = getLttbCached(tel, 'indoor_hr', pts, hrTarget);
+    const rawMode = Boolean(state.inspLttbRaw);
+    const hrTarget = rawMode ? 1e9 : Math.max(80, Math.min(2000, Number(state.inspLttbPts) || 450));
+    const drawPts = rawMode ? pts : getLttbCached(tel, 'indoor_hr', pts, hrTarget);
 
     // Subtle area fill under LTTB HR curve
     ctx.beginPath();
@@ -394,7 +409,8 @@ export function drawInspectorChart() {
     const maxM = maxSec / 60;
     const stepM = Math.max(5, Math.round(maxM / 7 / 5) * 5);
     for (let m = 0; m <= maxM; m += stepM) ctx.fillText(`${m}:00`, xS(m * 60), pad.t + ch + 8);
-    $('#insp-legend').innerHTML = `<span><span style="color:var(--rose)">■</span> HR (LTTB, bpm) · <span style="color:var(--emerald)">■</span> 125–135 bpm Z1/Z2 zone</span><span>${pts.length.toLocaleString()} samples → LTTB ${drawPts.length} · Hover for exact MM:SS</span>`;
+    const modeTag = rawMode ? `Raw ${drawPts.length}` : `LTTB ${drawPts.length}`;
+    $('#insp-legend').innerHTML = `<span><span style="color:var(--rose)">■</span> HR (bpm) · <span style="color:var(--emerald)">■</span> 125–135 bpm Z1/Z2 zone</span><span>${pts.length.toLocaleString()} samples → ${modeTag} · Hover for exact MM:SS</span>`;
   } else if (tel.mode === 'bike_map') {
     const allPts = tel.legs.flatMap(l => l.pts);
     if (!allPts.length) return;
@@ -528,7 +544,12 @@ export function bindInspectorEvents(switchViewFn, reloadAllFn) {
     const tel = state.telemetry, tip = $('#tip-insp');
     if (!tel) return;
     const rect = e.target.getBoundingClientRect(), mx = e.clientX - rect.left;
-    if (tel.mode === 'gps_run') {
+    const ctrlBar = $('#insp-chart-controls');
+  const smoothWrap = $('#insp-smooth-wrap');
+  if (ctrlBar) ctrlBar.style.display = tel.mode === 'bike_map' ? 'none' : 'flex';
+  if (smoothWrap) smoothWrap.style.display = tel.mode === 'gps_run' ? 'flex' : 'none';
+
+  if (tel.mode === 'gps_run') {
       const useSec = Array.isArray(tel.sec_series) && tel.sec_series.length >= 10;
       const series = useSec ? tel.sec_series : (tel.series || []);
       if (!series.length) return;
@@ -614,5 +635,41 @@ export function bindInspectorEvents(switchViewFn, reloadAllFn) {
     toast('Workout removed');
     await onReloadAll();
     onSwitchView('dashboard');
+  });
+
+  // LTTB point budget, Raw toggle & Pace pre-smoothing controls
+  const lttbSlider = $('#insp-lttb-slider');
+  const lttbVal = $('#insp-lttb-val');
+  const lttbRaw = $('#insp-lttb-raw');
+  const syncLttbUI = () => {
+    if (lttbSlider) {
+      lttbSlider.value = String(state.inspLttbPts || 450);
+      lttbSlider.disabled = Boolean(state.inspLttbRaw);
+    }
+    if (lttbVal) lttbVal.textContent = state.inspLttbRaw ? 'ALL' : String(state.inspLttbPts || 450);
+    if (lttbRaw) lttbRaw.checked = Boolean(state.inspLttbRaw);
+    $$('#insp-smooth-pills .pill').forEach(p => p.classList.toggle('active', Number(p.dataset.val) === Number(state.inspPaceSmooth || 0)));
+  };
+  syncLttbUI();
+
+  lttbSlider?.addEventListener('input', () => {
+    state.inspLttbPts = Number(lttbSlider.value);
+    localStorage.setItem('runlab-lttb-pts', String(state.inspLttbPts));
+    syncLttbUI();
+    drawInspectorChart();
+  });
+  lttbRaw?.addEventListener('change', () => {
+    state.inspLttbRaw = lttbRaw.checked;
+    localStorage.setItem('runlab-lttb-raw', state.inspLttbRaw ? '1' : '0');
+    syncLttbUI();
+    drawInspectorChart();
+  });
+  $('#insp-smooth-pills')?.addEventListener('click', e => {
+    const p = e.target.closest('.pill');
+    if (!p) return;
+    state.inspPaceSmooth = Number(p.dataset.val || 0);
+    localStorage.setItem('runlab-pace-smooth', String(state.inspPaceSmooth));
+    syncLttbUI();
+    drawInspectorChart();
   });
 }

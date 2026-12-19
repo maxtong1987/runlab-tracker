@@ -73,6 +73,22 @@ export function getLttbCached(ownerObj, key, rawPairs, threshold) {
   return out;
 }
 
+// Centered rolling average on [x, y] pairs (O(N) prefix sum) to tame 1s GPS pace jitter before LTTB.
+export function smoothPairs(pairs, windowPts) {
+  const n = pairs?.length || 0;
+  if (!n || windowPts <= 1) return pairs || [];
+  const half = Math.floor(windowPts / 2);
+  const pref = new Float64Array(n + 1);
+  for (let i = 0; i < n; i++) pref[i + 1] = pref[i] + pairs[i][1];
+  const out = new Array(n);
+  for (let i = 0; i < n; i++) {
+    const lo = Math.max(0, i - half);
+    const hi = Math.min(n - 1, i + half);
+    out[i] = [pairs[i][0], (pref[hi + 1] - pref[lo]) / (hi - lo + 1)];
+  }
+  return out;
+}
+
 export function nearestByKey(arr, keyFn, target) {
   if (!arr.length) return -1;
   let lo = 0, hi = arr.length - 1;

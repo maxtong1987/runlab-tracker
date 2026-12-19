@@ -285,6 +285,26 @@
         <div id="insp-metrics" class="insp-metrics"></div>
         <div id="insp-mobility-strip" class="mobility-strip hidden"></div>
 
+        <div id="insp-chart-controls" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:8px;font-size:11.5px">
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+            <span class="muted mono">LTTB Points</span>
+            <input id="insp-lttb-slider" type="range" min="100" max="1200" step="50" value="450" style="width:130px;accent-color:var(--accent)" />
+            <span id="insp-lttb-val" class="mono" style="min-width:44px">450</span>
+            <label class="muted" style="display:inline-flex;align-items:center;gap:4px;cursor:pointer">
+              <input id="insp-lttb-raw" type="checkbox" style="accent-color:var(--accent)" /> Raw
+            </label>
+          </div>
+          <div id="insp-smooth-wrap" style="display:flex;align-items:center;gap:6px">
+            <span class="muted mono">Pace Smooth</span>
+            <div class="pill-group" id="insp-smooth-pills">
+              <button class="pill active" data-val="0">Off</button>
+              <button class="pill" data-val="5">5s</button>
+              <button class="pill" data-val="15">15s</button>
+              <button class="pill" data-val="30">30s</button>
+            </div>
+          </div>
+        </div>
+
         <div class="canvas-wrap" style="margin-bottom:8px">
           <canvas id="chart-insp" style="height:280px"></canvas>
           <div id="tip-insp" class="tooltip hidden mono"></div>

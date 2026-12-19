@@ -29,6 +29,9 @@ export const state = {
   hoverCadence: -1,
   hoverBio: -1,
   hoverPmc: -1,
+  inspLttbPts: Number(localStorage.getItem('runlab-lttb-pts') || 450),
+  inspLttbRaw: localStorage.getItem('runlab-lttb-raw') === '1',
+  inspPaceSmooth: Number(localStorage.getItem('runlab-pace-smooth') || 0),
   autoSyncedOnce: false,
 };
 
