@@ -1,6 +1,6 @@
 // Dashboard coordinator: top KPIs, searchable Workouts table, and sub-modules (recovery & training).
 
-import { $, $$, efVal, fmtPace, fmtTime, state, typeInfo } from './state.js';
+import { $, $$, efVal, esc, fmtPace, fmtTime, state, typeInfo } from './state.js';
 import { bindRecoveryEvents, redrawRecoveryCharts, renderRecoveryPanels } from './dashboard/recovery.js';
 import { bindTrainingEvents, redrawTrainingCharts, renderTrainingPanels } from './dashboard/training.js';
 
@@ -43,9 +43,9 @@ function renderKPIs() {
 
   $('#kpi-grid').innerHTML = cards.map(c => `
     <div class="card">
-      <div class="kpi-label"><span>${c.label}</span><span class="mono">${c.tag}</span></div>
-      <div class="kpi-val mono" style="color:${c.color}">${c.val}</div>
-      <div class="kpi-sub">${c.sub}</div>
+      <div class="kpi-label"><span>${esc(c.label)}</span><span class="mono">${esc(c.tag)}</span></div>
+      <div class="kpi-val mono" style="color:${c.color}">${esc(c.val)}</div>
+      <div class="kpi-sub">${esc(c.sub)}</div>
     </div>
   `).join('');
 }
@@ -73,9 +73,9 @@ export function renderWorkoutTable() {
     const driftCol = drift == null ? 'var(--muted)' : (drift > 6 ? 'var(--rose)' : 'var(--emerald)');
     const sel = w.start_time === state.selectedStartTime ? 'selected-row' : '';
     return `
-      <tr class="clickable ${sel}" data-st="${w.start_time}">
-        <td class="mono" style="white-space:nowrap;font-weight:600">${w.date}</td>
-        <td><span class="badge ${ti.cls}">${ti.label}</span></td>
+      <tr class="clickable ${sel}" data-st="${esc(w.start_time)}">
+        <td class="mono" style="white-space:nowrap;font-weight:600">${esc(w.date)}</td>
+        <td><span class="badge ${esc(ti.cls)}">${esc(ti.label)}</span></td>
         <td class="mono">${w.distance_km ? w.distance_km.toFixed(2) + 'k' : '—'}</td>
         <td class="mono">${fmtTime(w.active_time_s)}</td>
         <td class="mono">${fmtPace(w.avg_pace_s)}</td>
@@ -83,8 +83,8 @@ export function renderWorkoutTable() {
         <td class="mono" style="color:var(--violet)">${w.mobility?.cadence_spm ? w.mobility.cadence_spm + ' spm' : '—'}</td>
         <td class="mono" style="font-weight:600;color:var(--emerald)">${ef ? ef.toFixed(3) : '—'}</td>
         <td class="mono" style="color:${driftCol}">${driftStr}</td>
-        <td style="white-space:nowrap;font-size:12px" class="muted">${(w.weather || '—').slice(0, 22)}</td>
-        <td class="notes-cell" title="${(w.notes || '').replace(/"/g, '&quot;')}">${w.notes || '—'}</td>
+        <td style="white-space:nowrap;font-size:12px" class="muted">${esc((w.weather || '—').slice(0, 22))}</td>
+        <td class="notes-cell" title="${esc(w.notes || '')}">${esc(w.notes || '—')}</td>
       </tr>
     `;
   }).join('');

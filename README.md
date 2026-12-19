@@ -93,3 +93,5 @@ Everything is stored locally in `./data/` (mounted to `/app/data` inside the con
 - `gh_archive_meta.json`, `career_biometrics.json`, and `tcx/`
 
 To back up or move RunLab to another machine, simply copy the `./data/` folder. To share the app with a friend, share the repository **without** `./data/`.
+
+> **Security & Network Note:** RunLab is designed as an unauthenticated single-user app for a trusted home LAN or private Tailscale network. If you run it on untrusted or public Wi-Fi, change the port binding in `docker-compose.yml` from `0.0.0.0:8765:8765` to `127.0.0.1:8765:8765` so only your local machine can reach it.

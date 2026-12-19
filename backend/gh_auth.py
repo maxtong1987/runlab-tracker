@@ -22,6 +22,8 @@ SCOPES = [
 ]
 
 API_BASE = "https://health.googleapis.com/v4"
+GOOGLE_AUTH_URI = "https://accounts.google.com/o/oauth2/auth"
+GOOGLE_TOKEN_URI = "https://oauth2.googleapis.com/token"
 PENDING_STATES: dict[str, float] = {}
 
 
@@ -101,7 +103,6 @@ def build_auth_url(client_file: Path) -> str:
     PENDING_STATES[state] = now
 
     redirect_uri = (cfg.get("redirect_uris") or ["http://localhost:8765/api/google-health/callback"])[0]
-    auth_uri = cfg.get("auth_uri", "https://accounts.google.com/o/oauth2/auth")
     params = {
         "client_id": cfg["client_id"],
         "redirect_uri": redirect_uri,
@@ -112,7 +113,7 @@ def build_auth_url(client_file: Path) -> str:
         "include_granted_scopes": "true",
         "state": state,
     }
-    return f"{auth_uri}?{urllib.parse.urlencode(params)}"
+    return f"{GOOGLE_AUTH_URI}?{urllib.parse.urlencode(params)}"
 
 
 def exchange_code(client_file: Path, token_file: Path, code: str, state: str) -> dict:
@@ -124,7 +125,6 @@ def exchange_code(client_file: Path, token_file: Path, code: str, state: str) ->
     if not cfg:
         raise RuntimeError("Missing google_oauth_client.json")
     redirect_uri = (cfg.get("redirect_uris") or ["http://localhost:8765/api/google-health/callback"])[0]
-    token_uri = cfg.get("token_uri", "https://oauth2.googleapis.com/token")
 
     form = urllib.parse.urlencode({
         "code": code,
@@ -134,7 +134,7 @@ def exchange_code(client_file: Path, token_file: Path, code: str, state: str) ->
         "grant_type": "authorization_code",
     }).encode("utf-8")
 
-    req = urllib.request.Request(token_uri, data=form, headers={"Content-Type": "application/x-www-form-urlencoded"})
+    req = urllib.request.Request(GOOGLE_TOKEN_URI, data=form, headers={"Content-Type": "application/x-www-form-urlencoded"})
     try:
         with urllib.request.urlopen(req, timeout=20) as resp:
             tok = json.loads(resp.read().decode("utf-8"))
@@ -165,14 +165,13 @@ def get_valid_access_token(client_file: Path, token_file: Path) -> str:
     cfg = _load_client_config(client_file)
     if not cfg:
         raise RuntimeError("Missing google_oauth_client.json")
-    token_uri = cfg.get("token_uri", "https://oauth2.googleapis.com/token")
     form = urllib.parse.urlencode({
         "client_id": cfg["client_id"],
         "client_secret": cfg["client_secret"],
         "refresh_token": refresh_token,
         "grant_type": "refresh_token",
     }).encode("utf-8")
-    req = urllib.request.Request(token_uri, data=form, headers={"Content-Type": "application/x-www-form-urlencoded"})
+    req = urllib.request.Request(GOOGLE_TOKEN_URI, data=form, headers={"Content-Type": "application/x-www-form-urlencoded"})
     try:
         with urllib.request.urlopen(req, timeout=20) as resp:
             fresh = json.loads(resp.read().decode("utf-8"))

@@ -35,6 +35,9 @@ export const state = {
 export const $ = sel => document.querySelector(sel);
 export const $$ = sel => Array.from(document.querySelectorAll(sel));
 
+const _ESC = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
+export const esc = s => String(s ?? '').replace(/[&<>"']/g, c => _ESC[c]);
+
 export function fmtPace(s) {
   if (s == null || !isFinite(s) || s <= 0) return '—';
   const m = Math.floor(s / 60);

@@ -1,6 +1,6 @@
 // Race Plan Checklist & Half Marathon Pace / Split / 3-Gel Planner.
 
-import { $, $$, api, fmtPace, fmtTime, state, toast } from './state.js';
+import { $, $$, api, esc, fmtPace, fmtTime, state, toast } from './state.js';
 
 export function renderPlan() {
   if (!state.plan) return;
@@ -33,12 +33,12 @@ export function renderPlan() {
 
   $('#plan-list').innerHTML = Array.from(grouped.entries()).map(([wk, list]) => `
     <div class="plan-week">
-      <div class="plan-week-title">${wk}</div>
+      <div class="plan-week-title">${esc(wk)}</div>
       ${list.map(it => `
         <label class="plan-item ${it.done ? 'done' : ''}">
-          <input type="checkbox" data-id="${it.id}" ${it.done ? 'checked' : ''} />
-          <span class="plan-day mono">${it.day}</span>
-          <span class="plan-text">${it.title}</span>
+          <input type="checkbox" data-id="${esc(it.id)}" ${it.done ? 'checked' : ''} />
+          <span class="plan-day mono">${esc(it.day)}</span>
+          <span class="plan-text">${esc(it.title)}</span>
         </label>
       `).join('')}
     </div>

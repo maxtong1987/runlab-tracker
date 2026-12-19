@@ -1,6 +1,6 @@
 // 8-Year Career (2018-2026) Archive: KPIs, 2,000 km goal bar, PR Board, Volume & EF Arc charts, Searchable Archive.
 
-import { $, $$, css, fmtPace, fmtTime, state, toast } from './state.js';
+import { $, $$, css, esc, fmtPace, fmtTime, state, toast } from './state.js';
 import { drawCrosshair, placeTooltip, setupCanvas } from './charts.js';
 
 let onInspectArchive = () => {};
@@ -18,7 +18,7 @@ export function populateArchiveFilters() {
   const devSel = $('#arch-device'), curDev = devSel.value;
   const devs = [...new Set((c.items || []).map(x => x.device).filter(Boolean))];
   devSel.innerHTML = '<option value="all">All Watches</option>' +
-    devs.map(d => `<option value="${d}">${d}</option>`).join('');
+    devs.map(d => `<option value="${esc(d)}">${esc(d)}</option>`).join('');
   if (curDev) devSel.value = curDev;
 }
 
@@ -72,8 +72,8 @@ export function renderCareer() {
     </div>
     <div class="card">
       <div class="kpi-label"><span>Watch Lineage</span><span class="mono">${(t.devices || []).length} devices</span></div>
-      <div class="kpi-val mono" style="color:var(--violet);font-size:19px">${t.span_label || 'Archive'}</div>
-      <div class="kpi-sub" title="${watchChain}">${watchChain || '—'}</div>
+      <div class="kpi-val mono" style="color:var(--violet);font-size:19px">${esc(t.span_label || 'Archive')}</div>
+      <div class="kpi-sub" title="${esc(watchChain)}">${esc(watchChain || '—')}</div>
     </div>
   `;
 
@@ -121,10 +121,10 @@ export function renderCareer() {
 
   $('#career-pr-grid').innerHTML = prCards.map((p, idx) => `
     <div class="pr-card ${p.item ? 'clickable' : ''}" data-pr-idx="${idx}">
-      <div class="pr-tag">${p.tag}</div>
-      <div class="pr-val mono">${p.val}</div>
-      <div class="pr-sub mono">${p.sub}</div>
-      <div class="pr-sub">${p.meta}</div>
+      <div class="pr-tag">${esc(p.tag)}</div>
+      <div class="pr-val mono">${esc(p.val)}</div>
+      <div class="pr-sub mono">${esc(p.sub)}</div>
+      <div class="pr-sub">${esc(p.meta)}</div>
     </div>
   `).join('');
   $$('#career-pr-grid .pr-card.clickable').forEach(el => {
@@ -437,15 +437,15 @@ export function renderArchiveTable() {
     const telBadge = x.has_gps ? `<span class="badge b-long">GPS · Inspect</span>` : `<span class="badge b-warmup">HR · Inspect</span>`;
     return `
       <tr class="clickable" data-arch-idx="${start + idx}">
-        <td class="mono" style="white-space:nowrap;font-weight:600">${x.date}</td>
-        <td><span class="badge ${cls}">${lbl}</span></td>
+        <td class="mono" style="white-space:nowrap;font-weight:600">${esc(x.date)}</td>
+        <td><span class="badge ${esc(cls)}">${esc(lbl)}</span></td>
         <td class="mono">${x.distance_km ? x.distance_km.toFixed(2) + 'k' : '—'}</td>
         <td class="mono">${fmtTime(x.active_time_s)}</td>
         <td class="mono">${fmtPace(x.avg_pace_s)}</td>
         <td class="mono">${x.avg_hr ? x.avg_hr.toFixed(0) : '—'}</td>
         <td class="mono" style="color:var(--violet)">${x.mobility?.cadence_spm ? x.mobility.cadence_spm + ' spm' : '—'}</td>
         <td class="mono" style="color:var(--emerald);font-weight:600">${x.ef_hrr ? x.ef_hrr.toFixed(3) : '—'}</td>
-        <td style="white-space:nowrap;font-size:12px" class="muted">${devShort}</td>
+        <td style="white-space:nowrap;font-size:12px" class="muted">${esc(devShort)}</td>
         <td style="white-space:nowrap">${telBadge}</td>
       </tr>
     `;
@@ -572,7 +572,7 @@ export function bindCareerEvents(inspectArchiveFn, opts = {}) {
     if (idx >= 0 && idx < pts.length) {
       state.hoverCareerEf = idx;
       const p = pts[idx];
-      tip.innerHTML = `<div style="font-weight:700">${p.quarter} (${p.count} outdoor runs)</div><div>Median EF: ${p.median_ef} · Peak: ${p.best_ef}</div><div>Avg ${fmtPace(p.avg_pace_s)}/km @ ${p.avg_hr} bpm · ${p.device.replace('Google Pixel Watch ', 'PW')}</div>`;
+      tip.innerHTML = `<div style="font-weight:700">${esc(p.quarter)} (${p.count} outdoor runs)</div><div>Median EF: ${p.median_ef} · Peak: ${p.best_ef}</div><div>Avg ${fmtPace(p.avg_pace_s)}/km @ ${p.avg_hr} bpm · ${esc(p.device.replace('Google Pixel Watch ', 'PW'))}</div>`;
       tip.classList.remove('hidden');
       tip.style.left = Math.min(rect.width - 250, Math.max(8, mx + 12)) + 'px';
       tip.style.top = '10px';

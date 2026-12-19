@@ -45,6 +45,9 @@ from backend.sync_service import (
 from backend.telemetry import get_or_fetch_archive_telemetry, get_telemetry
 
 
+MAX_BODY_BYTES = 2 * 1024 * 1024  # 2 MiB cap for JSON request bodies
+
+
 class WorkoutHandler(BaseHTTPRequestHandler):
     def log_message(self, fmt: str, *args) -> None:
         try:
@@ -53,22 +56,46 @@ class WorkoutHandler(BaseHTTPRequestHandler):
         except OSError:
             pass
 
+    def _send_security_headers(self) -> None:
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("X-Frame-Options", "DENY")
+        self.send_header("Referrer-Policy", "no-referrer")
+
+    def _check_same_origin(self) -> bool:
+        """Block cross-site browser CSRF on mutating requests while allowing same-origin LAN/Tailscale."""
+        sfs = (self.headers.get("Sec-Fetch-Site") or "").strip().lower()
+        if sfs and sfs not in ("same-origin", "none"):
+            self.send_json({"error": "Cross-site request blocked"}, status=403)
+            return False
+        origin = (self.headers.get("Origin") or "").strip()
+        if origin:
+            host = (self.headers.get("Host") or "").strip().lower()
+            orig_netloc = urlparse(origin).netloc.lower()
+            if not host or orig_netloc != host:
+                self.send_json({"error": "Origin mismatch"}, status=403)
+                return False
+        return True
+
     def send_json(self, payload, status: int = 200) -> None:
         raw = json.dumps(payload, ensure_ascii=False).encode("utf-8")
         self.send_response(status)
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Content-Length", str(len(raw)))
         self.send_header("Cache-Control", "no-store")
+        self._send_security_headers()
         self.end_headers()
         self.wfile.write(raw)
 
     def send_redirect(self, location: str) -> None:
         self.send_response(302)
         self.send_header("Location", location)
+        self._send_security_headers()
         self.end_headers()
 
     def read_json_body(self) -> dict:
         length = int(self.headers.get("Content-Length", "0"))
+        if length < 0 or length > MAX_BODY_BYTES:
+            raise OverflowError(f"Request body exceeds {MAX_BODY_BYTES} bytes")
         raw = self.rfile.read(length) if length > 0 else b"{}"
         return json.loads(raw.decode("utf-8"))
 
@@ -164,8 +191,9 @@ class WorkoutHandler(BaseHTTPRequestHandler):
 
     def _serve_static(self, path: str) -> None:
         rel = "index.html" if path in ("/", "") else path.lstrip("/")
-        file_path = (STATIC_DIR / rel).resolve()
-        if not str(file_path).startswith(str(STATIC_DIR.resolve())) or not file_path.is_file():
+        static_root = STATIC_DIR.resolve()
+        file_path = (static_root / rel).resolve()
+        if not file_path.is_relative_to(static_root) or not file_path.is_file():
             self.send_error(HTTPStatus.NOT_FOUND, "Not found")
             return
 
@@ -180,13 +208,19 @@ class WorkoutHandler(BaseHTTPRequestHandler):
         self.send_header("Content-Type", ctype)
         self.send_header("Content-Length", str(len(data)))
         self.send_header("Cache-Control", "no-store")
+        self._send_security_headers()
         self.end_headers()
         self.wfile.write(data)
 
     def do_POST(self) -> None:
+        if not self._check_same_origin():
+            return
         path = urlparse(self.path).path
         try:
             body = self.read_json_body()
+        except OverflowError as exc:
+            self.send_json({"error": str(exc)}, status=413)
+            return
         except Exception as exc:
             self.send_json({"error": f"Invalid JSON: {exc}"}, status=400)
             return
@@ -243,11 +277,20 @@ class WorkoutHandler(BaseHTTPRequestHandler):
         self.send_json({"error": "Unknown endpoint"}, status=404)
 
     def do_PATCH(self) -> None:
+        if not self._check_same_origin():
+            return
         if urlparse(self.path).path != "/api/workout":
             self.send_json({"error": "Unknown endpoint"}, status=404)
             return
         try:
             body = self.read_json_body()
+        except OverflowError as exc:
+            self.send_json({"error": str(exc)}, status=413)
+            return
+        except Exception as exc:
+            self.send_json({"error": f"Invalid JSON: {exc}"}, status=400)
+            return
+        try:
             st = body.get("start_time")
             if not st:
                 self.send_json({"error": "Missing start_time"}, status=400)
@@ -264,6 +307,8 @@ class WorkoutHandler(BaseHTTPRequestHandler):
             self.send_json({"error": str(exc)}, status=400)
 
     def do_DELETE(self) -> None:
+        if not self._check_same_origin():
+            return
         parsed = urlparse(self.path)
         if parsed.path != "/api/workout":
             self.send_json({"error": "Unknown endpoint"}, status=404)

@@ -1,6 +1,6 @@
 // Workout & Historical Archive Inspector: KPIs, Running Form strip, Pace/HR/Map chart, 1-min Cadence chart, Edit/Delete.
 
-import { $, api, css, efVal, fmtPace, fmtTime, state, toast, typeInfo } from './state.js';
+import { $, api, css, efVal, esc, fmtPace, fmtTime, state, toast, typeInfo } from './state.js';
 import { drawCrosshair, getLttbCached, nearestByKey, setupCanvas } from './charts.js';
 import { openShareStudio } from './share.js';
 
@@ -12,7 +12,7 @@ export function populatePicker() {
   const sel = $('#insp-picker');
   sel.innerHTML = state.workouts.map(w => {
     const ti = typeInfo(w.type);
-    return `<option value="${w.start_time}">${w.date} · ${ti.label} · ${w.distance_km ? w.distance_km.toFixed(1) + 'k' : fmtTime(w.active_time_s)}</option>`;
+    return `<option value="${esc(w.start_time)}">${esc(w.date)} · ${esc(ti.label)} · ${w.distance_km ? w.distance_km.toFixed(1) + 'k' : fmtTime(w.active_time_s)}</option>`;
   }).join('');
   if (state.selectedStartTime) sel.value = state.selectedStartTime;
 }
@@ -209,7 +209,7 @@ function renderInspectorTelemetry(w, tel) {
     if (w.lap_distance_km && Math.abs(w.lap_distance_km - w.distance_km) >= 0.15) {
       alerts.push(`GPS vs Lap distance: ${w.distance_km.toFixed(2)} km GPS vs ${w.lap_distance_km.toFixed(2)} km watch lap.`);
     }
-    $('#insp-alerts').innerHTML = alerts.map(a => `<div>• ${a}</div>`).join('');
+    $('#insp-alerts').innerHTML = alerts.map(a => `<div>• ${esc(a)}</div>`).join('');
   } else if (tel.mode === 'indoor_hr') {
     $('#insp-table-title').textContent = 'Heart Rate Zone Distribution';
     $('#insp-hygiene').textContent = tel.drift_bpm != null ? `2nd vs 1st half drift: ${tel.drift_bpm >= 0 ? '+' : ''}${tel.drift_bpm} bpm` : '';
@@ -231,8 +231,8 @@ function renderInspectorTelemetry(w, tel) {
         <tbody>
           ${tel.legs.map(l => `
             <tr>
-              <td style="font-weight:600">${l.name}</td>
-              <td class="mono muted">${l.start}–${l.end}</td>
+              <td style="font-weight:600">${esc(l.name)}</td>
+              <td class="mono muted">${esc(l.start)}–${esc(l.end)}</td>
               <td class="mono">${l.dist_km.toFixed(2)}k</td>
               <td class="mono muted">${l.active_min}m / ${l.moving_min}m</td>
               <td class="mono">${l.mov_spd} km/h</td>
