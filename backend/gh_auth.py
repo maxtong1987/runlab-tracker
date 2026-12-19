@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import os
 import secrets
+import threading
 import time
 import urllib.error
 import urllib.parse
@@ -25,6 +26,7 @@ API_BASE = "https://health.googleapis.com/v4"
 GOOGLE_AUTH_URI = "https://accounts.google.com/o/oauth2/auth"
 GOOGLE_TOKEN_URI = "https://oauth2.googleapis.com/token"
 PENDING_STATES: dict[str, float] = {}
+_PENDING_STATES_LOCK = threading.Lock()
 
 
 def _load_client_config(client_file: Path) -> dict | None:
@@ -98,9 +100,10 @@ def build_auth_url(client_file: Path) -> str:
         raise RuntimeError("Missing google_oauth_client.json in data/")
     state = secrets.token_urlsafe(24)
     now = time.time()
-    for k in [k for k, t in PENDING_STATES.items() if now - t > 900]:
-        PENDING_STATES.pop(k, None)
-    PENDING_STATES[state] = now
+    with _PENDING_STATES_LOCK:
+        for k in [k for k, t in PENDING_STATES.items() if now - t > 900]:
+            PENDING_STATES.pop(k, None)
+        PENDING_STATES[state] = now
 
     redirect_uri = (cfg.get("redirect_uris") or ["http://localhost:8765/api/google-health/callback"])[0]
     params = {
@@ -117,9 +120,10 @@ def build_auth_url(client_file: Path) -> str:
 
 
 def exchange_code(client_file: Path, token_file: Path, code: str, state: str) -> dict:
-    if state not in PENDING_STATES:
+    with _PENDING_STATES_LOCK:
+        issued_at = PENDING_STATES.pop(state, None)
+    if issued_at is None or (time.time() - issued_at) > 900:
         raise RuntimeError("Invalid or expired OAuth state. Please click Connect Google Health again.")
-    PENDING_STATES.pop(state, None)
 
     cfg = _load_client_config(client_file)
     if not cfg:
