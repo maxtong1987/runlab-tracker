@@ -17,7 +17,7 @@ export function populatePicker() {
   if (state.selectedStartTime) sel.value = state.selectedStartTime;
 }
 
-function renderMobilityStrip(mob, subLabel = 'PW5 wrist') {
+function renderMobilityStrip(mob, subLabel = 'Watch wrist') {
   const mobEl = $('#insp-mobility-strip');
   if (mob && (mob.cadence_spm || mob.vo_mm || mob.gct_ms)) {
     const mCards = [];
@@ -72,7 +72,7 @@ export async function openInspector(startTime) {
     <div class="mini-kpi"><div class="lbl">${l}</div><div class="val mono">${v}</div></div>
   `).join('');
 
-  renderMobilityStrip(w.mobility, 'PW5 wrist');
+  renderMobilityStrip(w.mobility, 'Watch wrist');
   loadInspectorCadence(w);
 
   $('#insp-detail-body').innerHTML = '<div class="muted" style="padding:16px">Loading telemetry...</div>';

@@ -24,17 +24,21 @@ function renderKPIs() {
   const run7Km = recent7.filter(w => !w.type?.startsWith('cross_')).reduce((a, w) => a + (w.distance_km || 0), 0);
   const all7Min = recent7.reduce((a, w) => a + (w.active_time_s || 0) / 60, 0);
 
-  const pw5Tempos = state.workouts.filter(w => w.type === 'tempo_threshold' && (w.device || '').includes('5'));
-  const latestTempo = pw5Tempos[0];
-  const pw5Easy = state.workouts.filter(w => w.type === 'easy_aerobic' && !w.is_treadmill && (w.device || '').includes('5') && w.route_bearing !== 'Indoor/Treadmill');
-  const latestEasy = pw5Easy[0];
+  const tempos = state.workouts.filter(w => ['tempo_threshold', 'tempo', 'intervals'].includes(w.type) && !w.is_treadmill && w.route_bearing !== 'Indoor/Treadmill');
+  const latestTempo = tempos[0];
+  const easys = state.workouts.filter(w => w.type === 'easy_aerobic' && !w.is_treadmill && w.route_bearing !== 'Indoor/Treadmill');
+  const latestEasy = easys[0];
   const best21 = state.workouts.filter(w => (w.distance_km || 0) >= 20.5).sort((a, b) => a.active_time_s - b.active_time_s)[0];
+  const careerHm = state.career?.prs?.hm;
+  const prSec = best21?.active_time_s || careerHm?.active_time_s || state.plan?.pr_time_sec || null;
+  const prDate = best21?.date || careerHm?.date || '—';
+  const prPaceStr = prSec ? `${fmtPace(prSec / 21.0975)}/km avg pace` : 'Sync a 21.1 km run or set PR';
 
   const cards = [
     { label: 'Last 7 Days Volume', tag: `${recent7.length} sessions`, val: `${run7Km.toFixed(1)} km`, sub: `${(all7Min / 60).toFixed(1)} hrs total aerobic time`, color: 'var(--accent)' },
-    { label: 'Latest Tempo EF_HRR', tag: latestTempo ? latestTempo.date.slice(5) : '—', val: latestTempo ? (efVal(latestTempo)?.toFixed(3) || '—') : '—', sub: latestTempo ? `HR ${latestTempo.avg_hr} · ${latestTempo.weather || 'Track'}` : 'No tempo yet', color: 'var(--amber)' },
+    { label: 'Latest Tempo EF_HRR', tag: latestTempo ? latestTempo.date.slice(5) : '—', val: latestTempo ? (efVal(latestTempo)?.toFixed(3) || '—') : '—', sub: latestTempo ? `HR ${latestTempo.avg_hr} · ${latestTempo.weather || 'Outdoor'}` : 'No tempo yet', color: 'var(--amber)' },
     { label: 'Latest Easy EF_HRR', tag: latestEasy ? latestEasy.date.slice(5) : '—', val: latestEasy ? (latestEasy.ef_hrr_overall?.toFixed(3) || '—') : '—', sub: latestEasy ? `${fmtPace(latestEasy.avg_pace_s)}/km @ ${latestEasy.avg_hr} bpm` : '—', color: 'var(--emerald)' },
-    { label: 'Half Marathon PR', tag: best21 ? best21.date : '—', val: best21 ? fmtTime(best21.active_time_s) : '1:29:11', sub: '66.7% WMA (M39) · Top ~3% overall', color: 'var(--rose)' },
+    { label: 'Half Marathon PR', tag: prDate, val: prSec ? fmtTime(prSec) : '—', sub: prPaceStr, color: 'var(--rose)' },
   ];
 
   $('#kpi-grid').innerHTML = cards.map(c => `

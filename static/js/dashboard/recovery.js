@@ -37,7 +37,7 @@ function renderReadinessPanel() {
   const chips = [
     ['RHR', lt.rhr != null ? `${lt.rhr} bpm` : '—', b28.rhr_mean != null ? `avg ${b28.rhr_mean}` : ''],
     ['HRV', lt.hrv_ms != null ? `${lt.hrv_ms} ms` : '—', b28.hrv_mean != null ? `avg ${b28.hrv_mean}` : ''],
-    ['VO2max', lt.vo2max != null ? `${lt.vo2max}` : '—', 'PW5'],
+    ['VO2max', lt.vo2max != null ? `${lt.vo2max}` : '—', 'Watch'],
     ['Sleep HR', lt.sleep_hr != null ? `${lt.sleep_hr} bpm` : '—', 'Non-REM'],
   ];
   if (lt.sleep_min != null) chips.push(['Sleep', fmtHM(lt.sleep_min), b28.sleep_mean_min != null ? `avg ${fmtHM(b28.sleep_mean_min)}` : '']);

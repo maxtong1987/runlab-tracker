@@ -10,6 +10,24 @@ A lightweight, self-hosted, single-user running & endurance analytics dashboard 
 
 ---
 
+## Screenshots
+
+*(Captured with synthetic demo data in Dark / Stride Ember theme — 5 visual themes and Dark/Light mode are switchable in real time.)*
+
+### Dashboard — Readiness, Fitness/Fatigue (TRIMP) & Sleep Stages
+![RunLab Dashboard](docs/screenshots/dashboard.png)
+
+### Workout Inspector — Per-Second Pace/HR & Intraday Running Dynamics
+![RunLab Workout Inspector](docs/screenshots/inspector.png)
+
+### Multi-Year Career Archive — Lifetime Volume, PR Board & EF_HRR Arc
+![RunLab Career Archive](docs/screenshots/career.png)
+
+### Instagram Share Studio — 1080p Strava-Style Cards & Transparent Stickers
+![RunLab Instagram Share Studio](docs/screenshots/share-studio.png)
+
+---
+
 ## 1. Quick Start (Docker)
 
 ```bash
