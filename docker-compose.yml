@@ -1,0 +1,17 @@
+services:
+  runlab:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: runlab-tracker:latest
+    container_name: runlab-tracker
+    restart: unless-stopped
+    ports:
+      - "0.0.0.0:8765:8765"
+    environment:
+      HOST: "0.0.0.0"
+      PORT: "8765"
+      TZ: "${TZ:-Asia/Taipei}" # Change to your IANA timezone, e.g. America/Los_Angeles, Europe/London
+      RUNLAB_DATA_DIR: "/app/data"
+    volumes:
+      - ./data:/app/data

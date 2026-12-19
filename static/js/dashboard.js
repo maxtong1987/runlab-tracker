@@ -1,0 +1,97 @@
+// Dashboard coordinator: top KPIs, searchable Workouts table, and sub-modules (recovery & training).
+
+import { $, $$, efVal, fmtPace, fmtTime, state, typeInfo } from './state.js';
+import { bindRecoveryEvents, redrawRecoveryCharts, renderRecoveryPanels } from './dashboard/recovery.js';
+import { bindTrainingEvents, redrawTrainingCharts, renderTrainingPanels } from './dashboard/training.js';
+
+let onInspectWorkout = () => {};
+
+export function renderDashboard() {
+  renderKPIs();
+  renderRecoveryPanels();
+  renderTrainingPanels();
+  renderWorkoutTable();
+}
+
+export function redrawDashboardCharts() {
+  redrawRecoveryCharts();
+  redrawTrainingCharts();
+}
+
+function renderKPIs() {
+  const cutoff7 = new Date(Date.now() - 7 * 86400000).toISOString().slice(0, 10);
+  const recent7 = state.workouts.filter(w => w.date >= cutoff7);
+  const run7Km = recent7.filter(w => !w.type?.startsWith('cross_')).reduce((a, w) => a + (w.distance_km || 0), 0);
+  const all7Min = recent7.reduce((a, w) => a + (w.active_time_s || 0) / 60, 0);
+
+  const pw5Tempos = state.workouts.filter(w => w.type === 'tempo_threshold' && (w.device || '').includes('5'));
+  const latestTempo = pw5Tempos[0];
+  const pw5Easy = state.workouts.filter(w => w.type === 'easy_aerobic' && !w.is_treadmill && (w.device || '').includes('5') && w.route_bearing !== 'Indoor/Treadmill');
+  const latestEasy = pw5Easy[0];
+  const best21 = state.workouts.filter(w => (w.distance_km || 0) >= 20.5).sort((a, b) => a.active_time_s - b.active_time_s)[0];
+
+  const cards = [
+    { label: 'Last 7 Days Volume', tag: `${recent7.length} sessions`, val: `${run7Km.toFixed(1)} km`, sub: `${(all7Min / 60).toFixed(1)} hrs total aerobic time`, color: 'var(--accent)' },
+    { label: 'Latest Tempo EF_HRR', tag: latestTempo ? latestTempo.date.slice(5) : '—', val: latestTempo ? (efVal(latestTempo)?.toFixed(3) || '—') : '—', sub: latestTempo ? `HR ${latestTempo.avg_hr} · ${latestTempo.weather || 'Track'}` : 'No tempo yet', color: 'var(--amber)' },
+    { label: 'Latest Easy EF_HRR', tag: latestEasy ? latestEasy.date.slice(5) : '—', val: latestEasy ? (latestEasy.ef_hrr_overall?.toFixed(3) || '—') : '—', sub: latestEasy ? `${fmtPace(latestEasy.avg_pace_s)}/km @ ${latestEasy.avg_hr} bpm` : '—', color: 'var(--emerald)' },
+    { label: 'Half Marathon PR', tag: best21 ? best21.date : '—', val: best21 ? fmtTime(best21.active_time_s) : '1:29:11', sub: '66.7% WMA (M39) · Top ~3% overall', color: 'var(--rose)' },
+  ];
+
+  $('#kpi-grid').innerHTML = cards.map(c => `
+    <div class="card">
+      <div class="kpi-label"><span>${c.label}</span><span class="mono">${c.tag}</span></div>
+      <div class="kpi-val mono" style="color:${c.color}">${c.val}</div>
+      <div class="kpi-sub">${c.sub}</div>
+    </div>
+  `).join('');
+}
+
+export function renderWorkoutTable() {
+  const q = ($('#search-input').value || '').toLowerCase();
+  const tf = $('#type-filter').value;
+  const rows = state.workouts.filter(w => {
+    if (tf === 'cross' && !w.type?.startsWith('cross_')) return false;
+    else if (tf === 'long_run' && !['long_run', 'progression_long'].includes(w.type)) return false;
+    else if (tf !== 'all' && tf !== 'cross' && tf !== 'long_run' && w.type !== tf) return false;
+    if (q) {
+      const hay = `${w.date} ${w.type} ${w.weather || ''} ${w.notes || ''} ${w.route_bearing || ''}`.toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    return true;
+  });
+
+  $('#workout-count').textContent = `(${rows.length})`;
+  $('#workout-tbody').innerHTML = rows.map(w => {
+    const ti = typeInfo(w.type);
+    const ef = efVal(w);
+    const drift = w.decoupling_hrr_pct;
+    const driftStr = drift != null ? `${drift >= 0 ? '+' : ''}${drift.toFixed(1)}%` : '—';
+    const driftCol = drift == null ? 'var(--muted)' : (drift > 6 ? 'var(--rose)' : 'var(--emerald)');
+    const sel = w.start_time === state.selectedStartTime ? 'selected-row' : '';
+    return `
+      <tr class="clickable ${sel}" data-st="${w.start_time}">
+        <td class="mono" style="white-space:nowrap;font-weight:600">${w.date}</td>
+        <td><span class="badge ${ti.cls}">${ti.label}</span></td>
+        <td class="mono">${w.distance_km ? w.distance_km.toFixed(2) + 'k' : '—'}</td>
+        <td class="mono">${fmtTime(w.active_time_s)}</td>
+        <td class="mono">${fmtPace(w.avg_pace_s)}</td>
+        <td class="mono">${w.avg_hr ? w.avg_hr.toFixed(1) : '—'}</td>
+        <td class="mono" style="color:var(--violet)">${w.mobility?.cadence_spm ? w.mobility.cadence_spm + ' spm' : '—'}</td>
+        <td class="mono" style="font-weight:600;color:var(--emerald)">${ef ? ef.toFixed(3) : '—'}</td>
+        <td class="mono" style="color:${driftCol}">${driftStr}</td>
+        <td style="white-space:nowrap;font-size:12px" class="muted">${(w.weather || '—').slice(0, 22)}</td>
+        <td class="notes-cell" title="${(w.notes || '').replace(/"/g, '&quot;')}">${w.notes || '—'}</td>
+      </tr>
+    `;
+  }).join('');
+
+  $$('#workout-tbody tr').forEach(tr => tr.addEventListener('click', () => onInspectWorkout(tr.dataset.st)));
+}
+
+export function bindDashboardEvents(inspectFn) {
+  onInspectWorkout = inspectFn;
+  $('#search-input').addEventListener('input', renderWorkoutTable);
+  $('#type-filter').addEventListener('change', renderWorkoutTable);
+  bindRecoveryEvents();
+  bindTrainingEvents(onInspectWorkout, renderWorkoutTable);
+}

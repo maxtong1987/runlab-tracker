@@ -1,0 +1,291 @@
+/* ==========================================================================
+   SPORTY REALTIME THEME SYSTEM (ember | volt | apex | editorial | classic)
+   ========================================================================== */
+
+body, .card, .topbar, .nav-tabs, .btn, .badge, .bio-chip, .pr-card, .mini-kpi {
+  transition: background-color .18s ease, border-color .18s ease, color .18s ease;
+}
+
+/* Shared Athletic Typography & Structure for all 4 Sporty Skins */
+html:not([data-style="classic"]) .brand-title {
+  font-family: var(--font-display);
+  font-weight: 900;
+  font-style: italic;
+  font-size: 23px;
+  line-height: 0.98;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+html:not([data-style="classic"]) .brand-sub {
+  font-family: var(--font-tech);
+  font-size: 10.5px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+html:not([data-style="classic"]) .nav-tab,
+html:not([data-style="classic"]) .btn,
+html:not([data-style="classic"]) .style-select,
+html:not([data-style="classic"]) .countdown-pill,
+html:not([data-style="classic"]) .pill,
+html:not([data-style="classic"]) .badge,
+html:not([data-style="classic"]) .card-title,
+html:not([data-style="classic"]) .kpi-label,
+html:not([data-style="classic"]) .mini-kpi .lbl,
+html:not([data-style="classic"]) .mob-kpi .lbl,
+html:not([data-style="classic"]) .pr-card .pr-tag,
+html:not([data-style="classic"]) .plan-week-title,
+html:not([data-style="classic"]) th {
+  font-family: var(--font-tech);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+html:not([data-style="classic"]) .nav-tab { font-size: 12px; font-weight: 700; }
+html:not([data-style="classic"]) .btn { font-size: 12px; font-weight: 700; border-radius: calc(var(--radius) - 1px); }
+html:not([data-style="classic"]) .style-select { font-size: 11.5px; font-weight: 700; border-radius: calc(var(--radius) - 1px); }
+html:not([data-style="classic"]) .countdown-pill { font-size: 11.5px; font-weight: 700; border-radius: calc(var(--radius) - 1px); }
+html:not([data-style="classic"]) .pill { font-size: 11px; font-weight: 700; border-radius: calc(var(--radius) - 2px); }
+html:not([data-style="classic"]) .badge { font-size: 10.5px; font-weight: 700; border-radius: 4px; }
+html:not([data-style="classic"]) .card-title { font-size: 13.5px; font-weight: 700; letter-spacing: 0.08em; }
+html:not([data-style="classic"]) .kpi-label { font-size: 11px; font-weight: 700; }
+html:not([data-style="classic"]) .kpi-sub { font-family: var(--font-tech); font-size: 11px; letter-spacing: 0.03em; }
+
+html:not([data-style="classic"]) .kpi-val,
+html:not([data-style="classic"]) .pr-card .pr-val,
+html:not([data-style="classic"]) .mini-kpi .val,
+html:not([data-style="classic"]) .mob-kpi .val,
+html:not([data-style="classic"]) .score-ring,
+html:not([data-style="classic"]) #calc-time-display {
+  font-family: var(--font-display);
+  font-weight: 900;
+  font-style: italic;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.01em;
+}
+html:not([data-style="classic"]) .kpi-val { font-size: 34px; line-height: 1.02; }
+html:not([data-style="classic"]) .pr-card .pr-val { font-size: 27px; line-height: 1.05; }
+html:not([data-style="classic"]) .mini-kpi .val { font-size: 23px; line-height: 1.05; }
+html:not([data-style="classic"]) .mob-kpi .val { font-size: 21px; line-height: 1.05; }
+html:not([data-style="classic"]) .score-ring { font-size: 27px; border-radius: var(--radius); }
+html:not([data-style="classic"]) #insp-title {
+  font-family: var(--font-display);
+  font-weight: 900;
+  font-style: italic;
+  font-size: 28px !important;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+html:not([data-style="classic"]) .bio-chip {
+  font-family: var(--font-tech);
+  border-radius: calc(var(--radius) - 2px);
+}
+html:not([data-style="classic"]) .mini-kpi,
+html:not([data-style="classic"]) .mob-kpi,
+html:not([data-style="classic"]) .pr-card,
+html:not([data-style="classic"]) .plan-item,
+html:not([data-style="classic"]) .gel-box,
+html:not([data-style="classic"]) .nav-tabs,
+html:not([data-style="classic"]) .input,
+html:not([data-style="classic"]) select,
+html:not([data-style="classic"]) textarea {
+  border-radius: calc(var(--radius) - 1px);
+}
+html:not([data-style="classic"]) .kpi-grid .card { position: relative; overflow: hidden; }
+
+/* --------------------------------------------------------------------------
+   SKIN 1: STRIDE EMBER (Strava × Track-Club — matches IG Share Studio)
+   -------------------------------------------------------------------------- */
+html[data-style="ember"] {
+  --bg: #090a0e;
+  --surface: #121319;
+  --surface-2: #1a1c24;
+  --border: rgba(255, 255, 255, 0.10);
+  --border-strong: rgba(255, 255, 255, 0.22);
+  --fg: #f8fafc;
+  --muted: #9499a8;
+  --accent: #fc4c02;
+  --accent-fg: #ffffff;
+  --accent-bg: rgba(252, 76, 2, 0.16);
+  --emerald: #10b981;
+  --emerald-bg: rgba(16, 185, 129, 0.15);
+  --amber: #ff8a3d;
+  --amber-bg: rgba(255, 138, 61, 0.16);
+  --rose: #f43f5e;
+  --rose-bg: rgba(244, 63, 94, 0.16);
+  --violet: #a78bfa;
+  --violet-bg: rgba(167, 139, 250, 0.15);
+  --radius: 8px;
+}
+html[data-style="ember"].light {
+  --bg: #f5f4f2;
+  --surface: #ffffff;
+  --surface-2: #eceae6;
+  --border: rgba(15, 17, 22, 0.11);
+  --border-strong: rgba(15, 17, 22, 0.24);
+  --fg: #101217;
+  --muted: #5c616e;
+  --accent: #e84300;
+  --accent-fg: #ffffff;
+  --accent-bg: rgba(232, 67, 0, 0.11);
+  --amber: #d97706;
+}
+html[data-style="ember"] body {
+  background-image: radial-gradient(ellipse 65% 320px at 50% -80px, rgba(252, 76, 2, 0.11), transparent 72%);
+}
+html[data-style="ember"].light body {
+  background-image: radial-gradient(ellipse 65% 280px at 50% -90px, rgba(232, 67, 0, 0.06), transparent 72%);
+}
+html[data-style="ember"] .kpi-grid .card::before,
+html[data-style="ember"] .pr-card::before {
+  content: ""; position: absolute; top: 0; left: 16px; width: 32px; height: 3px; background: var(--accent);
+}
+html[data-style="ember"] .pr-card { position: relative; overflow: hidden; }
+html[data-style="ember"] .countdown-pill {
+  background: var(--accent-bg); color: var(--accent);
+  border-color: color-mix(in srgb, var(--accent) 36%, transparent);
+}
+
+/* --------------------------------------------------------------------------
+   SKIN 2: VOLT LAB (Nike Run Club — Matte Pitch-Black × Kinetic Volt)
+   -------------------------------------------------------------------------- */
+html[data-style="volt"] {
+  --bg: #060809;
+  --surface: #101417;
+  --surface-2: #171d22;
+  --border: rgba(255, 255, 255, 0.09);
+  --border-strong: rgba(255, 255, 255, 0.22);
+  --fg: #f4f7f8;
+  --muted: #85929c;
+  --accent: #d4ff00;
+  --accent-fg: #060809;
+  --accent-bg: rgba(212, 255, 0, 0.14);
+  --emerald: #22c55e;
+  --emerald-bg: rgba(34, 197, 94, 0.14);
+  --amber: #facc15;
+  --amber-bg: rgba(250, 204, 21, 0.15);
+  --rose: #fb7185;
+  --rose-bg: rgba(251, 113, 133, 0.15);
+  --violet: #38bdf8;
+  --violet-bg: rgba(56, 189, 248, 0.14);
+  --radius: 6px;
+}
+html[data-style="volt"].light {
+  --bg: #f1f3ee;
+  --surface: #ffffff;
+  --surface-2: #e6eae1;
+  --border: rgba(10, 14, 16, 0.12);
+  --border-strong: rgba(10, 14, 16, 0.25);
+  --fg: #0b0e10;
+  --muted: #535e65;
+  --accent: #111619;
+  --accent-fg: #d4ff00;
+  --accent-bg: rgba(17, 22, 25, 0.10);
+  --emerald: #15803d;
+  --amber: #b45309;
+  --rose: #e11d48;
+  --violet: #0284c7;
+}
+html[data-style="volt"] .card { border-left: 3px solid var(--accent); }
+html[data-style="volt"] .countdown-pill {
+  background: var(--accent-bg); color: var(--accent);
+  border-color: color-mix(in srgb, var(--accent) 40%, transparent);
+}
+
+/* --------------------------------------------------------------------------
+   SKIN 3: APEX TELEMETRY (F1 Pitwall × Coros / Garmin Pro)
+   -------------------------------------------------------------------------- */
+html[data-style="apex"] {
+  --bg: #070c15;
+  --surface: #0e1624;
+  --surface-2: #152033;
+  --border: rgba(56, 189, 248, 0.16);
+  --border-strong: rgba(56, 189, 248, 0.32);
+  --fg: #eef6ff;
+  --muted: #8ba2bc;
+  --accent: #22d3ee;
+  --accent-fg: #06121b;
+  --accent-bg: rgba(34, 211, 238, 0.14);
+  --emerald: #10b981;
+  --emerald-bg: rgba(16, 185, 129, 0.14);
+  --amber: #f59e0b;
+  --amber-bg: rgba(245, 158, 11, 0.15);
+  --rose: #f43f5e;
+  --rose-bg: rgba(244, 63, 94, 0.15);
+  --violet: #818cf8;
+  --violet-bg: rgba(129, 140, 248, 0.15);
+  --radius: 10px;
+}
+html[data-style="apex"].light {
+  --bg: #f1f6fb;
+  --surface: #ffffff;
+  --surface-2: #e5eef7;
+  --border: rgba(15, 23, 42, 0.11);
+  --border-strong: rgba(2, 132, 199, 0.28);
+  --fg: #0b1524;
+  --muted: #4f627a;
+  --accent: #0284c7;
+  --accent-fg: #ffffff;
+  --accent-bg: rgba(2, 132, 199, 0.10);
+}
+html[data-style="apex"] .nav-tabs { background: transparent; border: none; padding: 0; gap: 6px; }
+html[data-style="apex"] .nav-tab { border-radius: 0; border-bottom: 2px solid transparent; padding: 8px 12px; }
+html[data-style="apex"] .nav-tab.active { background: transparent; color: var(--accent); border-bottom-color: var(--accent); }
+html[data-style="apex"] .score-ring { border-radius: 50%; }
+html[data-style="apex"] .kpi-grid .card::before {
+  content: ""; position: absolute; top: 0; left: 16px; width: 28px; height: 2.5px; background: var(--accent);
+}
+
+/* --------------------------------------------------------------------------
+   SKIN 4: TRACK EDITORIAL (Bandit Running × Modern Marathon Journal)
+   -------------------------------------------------------------------------- */
+html[data-style="editorial"] {
+  --bg: #121211;
+  --surface: #1b1b19;
+  --surface-2: #242421;
+  --border: rgba(244, 242, 236, 0.15);
+  --border-strong: rgba(244, 242, 236, 0.30);
+  --fg: #f4f2ec;
+  --muted: #a39f95;
+  --accent: #e63b19;
+  --accent-fg: #ffffff;
+  --accent-bg: rgba(230, 59, 25, 0.16);
+  --emerald: #22c55e;
+  --emerald-bg: rgba(34, 197, 94, 0.14);
+  --amber: #eab308;
+  --amber-bg: rgba(234, 179, 8, 0.14);
+  --rose: #ef4444;
+  --rose-bg: rgba(239, 68, 68, 0.15);
+  --violet: #a78bfa;
+  --violet-bg: rgba(167, 139, 250, 0.14);
+  --radius: 4px;
+}
+html[data-style="editorial"].light {
+  --bg: #f4f2ec;
+  --surface: #ffffff;
+  --surface-2: #eae6dc;
+  --border: rgba(18, 18, 17, 0.16);
+  --border-strong: rgba(18, 18, 17, 0.34);
+  --fg: #141413;
+  --muted: #65625a;
+  --accent: #d93414;
+  --accent-fg: #ffffff;
+  --accent-bg: rgba(217, 52, 20, 0.10);
+  --emerald: #15803d;
+  --amber: #b45309;
+  --rose: #dc2626;
+}
+html[data-style="editorial"] .brand-title,
+html[data-style="editorial"] .kpi-val,
+html[data-style="editorial"] .pr-card .pr-val,
+html[data-style="editorial"] .mini-kpi .val,
+html[data-style="editorial"] #insp-title {
+  font-style: normal;
+}
+html[data-style="editorial"] .card { border-width: 1.5px; }
+html[data-style="editorial"] .nav-tabs { background: transparent; border: none; padding: 0; gap: 6px; }
+html[data-style="editorial"] .nav-tab { border-radius: 0; border-bottom: 2px solid transparent; padding: 8px 12px; }
+html[data-style="editorial"] .nav-tab.active { background: transparent; color: var(--fg); border-bottom-color: var(--accent); }
+html[data-style="editorial"] .score-ring { border-radius: 50%; }
+html[data-style="editorial"] .countdown-pill {
+  background: var(--accent-bg); color: var(--accent);
+  border-color: color-mix(in srgb, var(--accent) 34%, transparent);
+}

@@ -1,0 +1,683 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>RunLab · Workout Tracker</title>
+  <link id="app-favicon" rel="icon" type="image/svg+xml" href="/favicon.svg" />
+  <script>
+    (function () {
+      var st = localStorage.getItem('runlab-style') || 'ember';
+      document.documentElement.dataset.style = st;
+      if (localStorage.getItem('runlab-theme') === 'light') document.documentElement.classList.add('light');
+    })();
+  </script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:ital,wght@0,600;0,700;0,800;1,700;1,800;1,900&family=Chakra+Petch:ital,wght@0,600;0,700;1,700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/styles.css" />
+  <link rel="stylesheet" href="/themes.css" />
+</head>
+<body>
+  <!-- Crisp Monochrome Athletic SVG Icon Sprite -->
+  <svg xmlns="http://www.w3.org/2000/svg" style="display:none" aria-hidden="true">
+    <symbol id="ic-sync" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square" stroke-linejoin="miter">
+      <path d="M21 12a9 9 0 0 0-15.4-6.36L3 8" />
+      <path d="M3 3v5h5" />
+      <path d="M3 12a9 9 0 0 0 15.4 6.36L21 16" />
+      <path d="M16 16h5v5" />
+    </symbol>
+    <symbol id="ic-settings" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" stroke-linejoin="miter">
+      <path d="M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z" />
+      <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06-2.83 2.83-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21h-4v-.17a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06-2.83-2.83.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3v-4h.17a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06 2.83-2.83.06.06a1.65 1.65 0 0 0 1.82.33h.08a1.65 1.65 0 0 0 1-1.51V3h4v.17a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06 2.83 2.83-.06.06a1.65 1.65 0 0 0-.33 1.82v.08a1.65 1.65 0 0 0 1.51 1H21v4h-.17a1.65 1.65 0 0 0-1.51 1Z" />
+    </symbol>
+    <symbol id="ic-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="square">
+      <circle cx="12" cy="12" r="4" />
+      <path d="M12 2v2.5M12 19.5V22M4.93 4.93l1.77 1.77M17.3 17.3l1.77 1.77M2 12h2.5M19.5 12H22M4.93 19.07l1.77-1.77M17.3 6.7l1.77-1.77" />
+    </symbol>
+    <symbol id="ic-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="square" stroke-linejoin="miter">
+      <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79Z" />
+    </symbol>
+    <symbol id="ic-ig" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="square" stroke-linejoin="miter">
+      <rect x="3" y="3" width="18" height="18" rx="4.5" />
+      <circle cx="12" cy="12" r="4.2" />
+      <circle cx="17.4" cy="6.6" r="1" fill="currentColor" stroke="none" />
+    </symbol>
+    <symbol id="ic-photo" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" stroke-linejoin="miter">
+      <rect x="3" y="4" width="18" height="16" rx="2" />
+      <circle cx="8.5" cy="9.5" r="1.5" />
+      <path d="M21 16l-5-5L6 20" />
+    </symbol>
+    <symbol id="ic-download" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square" stroke-linejoin="miter">
+      <path d="M12 3v12" />
+      <path d="M7 11l5 5 5-5" />
+      <path d="M4 20h16" />
+    </symbol>
+    <symbol id="ic-copy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" stroke-linejoin="miter">
+      <rect x="9" y="9" width="12" height="12" rx="1.5" />
+      <path d="M15 9V4.5A1.5 1.5 0 0 0 13.5 3h-9A1.5 1.5 0 0 0 3 4.5v9A1.5 1.5 0 0 0 4.5 15H9" />
+    </symbol>
+    <symbol id="ic-share" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="square" stroke-linejoin="miter">
+      <path d="M12 15V3" />
+      <path d="M7.5 7.5 12 3l4.5 4.5" />
+      <path d="M4 13v7h16v-7" />
+    </symbol>
+    <symbol id="ic-cloud" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" stroke-linejoin="miter">
+      <path d="M17.5 19H7a4.5 4.5 0 0 1-.4-8.98A6 6 0 0 1 18.2 8.8 4 4 0 0 1 17.5 19Z" />
+    </symbol>
+    <symbol id="ic-bolt" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="square" stroke-linejoin="miter">
+      <path d="M13 2 4 14h7l-1 8 10-12h-7l0-8Z" />
+    </symbol>
+    <symbol id="ic-close" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square">
+      <path d="M18 6 6 18M6 6l12 12" />
+    </symbol>
+  </svg>
+
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <div class="brand-logo" aria-hidden="true">
+          <svg viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <rect class="logo-bg" x="2" y="2" width="60" height="60" rx="14" stroke-width="2.4" />
+            <path class="logo-r" d="M18 48L24.5 16H41.5C47.8 16 51.2 19.6 49.8 25.8C48.7 30.6 45.2 33.7 39.6 34.7L46.5 48H36.6L30.8 35.6H29.4L26.8 48H18ZM31.2 28.4H37.8C40.4 28.4 41.8 27.1 42.3 25.1C42.8 23.1 41.6 22 39 22H32.5L31.2 28.4Z" />
+            <path class="logo-cut" d="M13 36.5L51 22.5L51 26.2L13 40.2Z" />
+          </svg>
+        </div>
+        <div>
+          <div class="brand-title">RunLab Tracker</div>
+          <div id="brand-sub" class="brand-sub muted">Google Health · Fitbit Analytics</div>
+        </div>
+      </div>
+
+      <nav class="nav-tabs" aria-label="Primary">
+        <button class="nav-tab active" data-view="dashboard">Dashboard</button>
+        <button class="nav-tab" data-view="inspector">Inspector</button>
+        <button class="nav-tab" data-view="career">Career</button>
+        <button class="nav-tab" data-view="race">Race Prep</button>
+      </nav>
+
+      <div class="top-actions">
+        <div id="countdown-pill" class="countdown-pill mono" style="cursor:pointer" title="Click to configure race goal">Set Race Goal</div>
+        <button id="btn-gh-action" class="btn btn-primary" title="Sync workouts from Google Health">Connect Google Health</button>
+        <select id="style-select" class="style-select" aria-label="UI Style Theme" title="Switch RunLab visual style">
+          <option value="ember">Stride Ember</option>
+          <option value="volt">Volt Lab</option>
+          <option value="apex">Apex Telemetry</option>
+          <option value="editorial">Track Editorial</option>
+          <option value="classic">Classic</option>
+        </select>
+        <button id="btn-gh-settings" class="btn btn-ghost btn-icon" title="Google Health Sync Settings" aria-label="Google Health Sync Settings">
+          <svg class="ic"><use href="#ic-settings" /></svg>
+        </button>
+        <button id="btn-theme" class="btn btn-ghost btn-icon" title="Toggle Dark / Light mode" aria-label="Toggle Dark or Light mode">
+          <svg class="ic"><use href="#ic-sun" /></svg>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- DASHBOARD VIEW -->
+    <section id="view-dashboard" class="view active">
+      <div id="kpi-grid" class="kpi-grid"></div>
+
+      <!-- Readiness + Fitness/Fatigue Row -->
+      <div class="two-col">
+        <div class="card">
+          <div class="card-head" style="margin-bottom:8px">
+            <h2 class="card-title">Daily Readiness (RHR · HRV · Sleep · VO2max)</h2>
+            <span id="readiness-date" class="muted mono" style="font-size:11.5px"></span>
+          </div>
+          <div id="readiness-header" class="readiness-row"></div>
+          <div id="bio-chips" class="bio-chips mono"></div>
+          <div class="canvas-wrap">
+            <canvas id="chart-bio" style="height:155px"></canvas>
+            <div id="tip-bio" class="tooltip hidden mono"></div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head" style="margin-bottom:8px">
+            <h2 class="card-title">Fitness · Fatigue · Form (TRIMP)</h2>
+            <span id="form-badge" class="badge b-long">—</span>
+          </div>
+          <div id="load-chips" class="bio-chips mono"></div>
+          <div class="canvas-wrap">
+            <canvas id="chart-pmc" style="height:208px"></canvas>
+            <div id="tip-pmc" class="tooltip hidden mono"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Sleep & Recovery Stages Card -->
+      <div class="card" style="margin-bottom:18px" id="card-sleep">
+        <div class="card-head" style="margin-bottom:8px">
+          <h2 class="card-title">Sleep &amp; Recovery Stages <span id="sleep-span" class="muted mono" style="font-weight:500;font-size:12px"></span></h2>
+          <div class="pill-group" id="sleep-mode-pills">
+            <button class="pill active" data-mode="stages">Stages</button>
+            <button class="pill" data-mode="total">Duration + 7d Avg</button>
+          </div>
+        </div>
+        <div id="sleep-banner" class="hidden" style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:10px 12px;border-radius:10px;border:1px dashed var(--border);margin-bottom:10px">
+          <div class="muted" style="font-size:12.5px">Sleep permission (<code>googlehealth.sleep.readonly</code>) isn't authorized on your current token yet. Reconnect once to pull nightly sleep duration &amp; stages.</div>
+          <button id="btn-sleep-connect" class="btn btn-sm btn-primary">Authorize Sleep Access</button>
+        </div>
+        <div id="sleep-chips" class="bio-chips mono"></div>
+        <div id="sleep-chart-wrap" class="canvas-wrap">
+          <canvas id="chart-sleep" style="height:195px"></canvas>
+          <div id="tip-sleep" class="tooltip hidden mono"></div>
+        </div>
+        <div id="sleep-legend" class="muted" style="font-size:11.5px;display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-top:6px">
+          <span><span style="color:#6366f1">■</span> Deep · <span style="color:var(--accent)">■</span> REM · <span style="color:rgba(148,163,184,0.65)">■</span> Light · <span style="color:var(--rose)">■</span> Awake · Dashed = 7h 30m target</span>
+          <span>Hover any night for bedtime, stages &amp; overnight HRV</span>
+        </div>
+      </div>
+
+      <div class="two-col">
+        <div class="card">
+          <div class="card-head">
+            <h2 class="card-title">Weekly Load &amp; Aerobic Time</h2>
+            <div class="pill-group" id="load-mode-pills">
+              <button class="pill active" data-mode="hours">Hours (All Sports)</button>
+              <button class="pill" data-mode="km">Run km</button>
+            </div>
+          </div>
+          <div class="canvas-wrap">
+            <canvas id="chart-weekly" style="height:220px"></canvas>
+            <div id="tip-weekly" class="tooltip hidden mono"></div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <h2 class="card-title">Aerobic Efficiency (EF_HRR) Trend</h2>
+            <div class="pill-group" id="ef-filter-pills">
+              <button class="pill active" data-filter="all">All</button>
+              <button class="pill" data-filter="tempo">Tempo</button>
+              <button class="pill" data-filter="easy">Easy</button>
+              <button class="pill" data-filter="long">21K</button>
+              <button class="pill" id="pill-heat-adj" data-heat="toggle" title="Adjust EF_HRR to 15°C cool baseline">15°C Adj</button>
+            </div>
+          </div>
+          <div class="canvas-wrap">
+            <canvas id="chart-ef" style="height:220px"></canvas>
+            <div id="tip-ef" class="tooltip hidden mono"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card" style="margin-bottom:18px" id="card-form">
+        <div class="card-head" style="margin-bottom:8px">
+          <h2 class="card-title">Running Form &amp; Biomechanics <span class="muted" style="font-weight:500;font-size:12px">(Pixel Watch 5)</span></h2>
+          <div class="pill-group" id="form-metric-pills">
+            <button class="pill active" data-metric="cadence_spm">Cadence (spm)</button>
+            <button class="pill" data-metric="stride_m">Stride (m)</button>
+            <button class="pill" data-metric="vo_mm">Vert. Osc. (cm)</button>
+            <button class="pill" data-metric="vert_ratio_pct">Vert. Ratio (%)</button>
+            <button class="pill" data-metric="gct_ms">GCT (ms)</button>
+            <button class="pill" data-metric="run_vo2max">Run VO2max</button>
+          </div>
+        </div>
+        <div id="form-chips" class="bio-chips mono"></div>
+        <div class="canvas-wrap">
+          <canvas id="chart-form" style="height:190px"></canvas>
+          <div id="tip-form" class="tooltip hidden mono"></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <h2 class="card-title">All Workouts <span id="workout-count" class="muted mono" style="font-weight:500"></span></h2>
+          <div class="toolbar" style="margin:0">
+            <input id="search-input" class="input" type="search" placeholder="Search notes, weather, date..." style="width:220px" />
+            <select id="type-filter">
+              <option value="all">All Types</option>
+              <option value="tempo_threshold">Tempo / Threshold</option>
+              <option value="long_run">Long / 21K</option>
+              <option value="easy_aerobic">Easy / Treadmill</option>
+              <option value="warmup">Warmups</option>
+              <option value="hm_race">HM Race</option>
+              <option value="cross">Bike / Row / Cross</option>
+            </select>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Date</th>
+                <th>Type</th>
+                <th>Dist</th>
+                <th>Time</th>
+                <th>Pace</th>
+                <th>Avg HR</th>
+                <th>Cadence</th>
+                <th>EF_HRR</th>
+                <th>Drift</th>
+                <th>Weather</th>
+                <th>Notes</th>
+              </tr>
+            </thead>
+            <tbody id="workout-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- INSPECTOR VIEW -->
+    <section id="view-inspector" class="view">
+      <div class="card" style="margin-bottom:16px">
+        <div class="insp-header">
+          <div class="insp-title-block">
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+              <h2 id="insp-title" style="margin:0;font-size:19px">Select a workout</h2>
+              <span id="insp-badge" class="badge b-easy"></span>
+            </div>
+            <div id="insp-meta" class="muted mono" style="font-size:12px;margin-top:4px"></div>
+          </div>
+          <div class="insp-actions">
+            <select id="insp-picker"></select>
+            <button id="btn-share-ig" class="btn btn-sm btn-primary" title="Create Strava-style Instagram Story, Post, or Transparent Sticker"><svg class="ic ic-sm"><use href="#ic-ig" /></svg>Share to IG</button>
+            <button id="btn-delete-workout" class="btn btn-sm btn-danger">Hide/Delete</button>
+          </div>
+        </div>
+
+        <div id="insp-metrics" class="insp-metrics"></div>
+        <div id="insp-mobility-strip" class="mobility-strip hidden"></div>
+
+        <div class="canvas-wrap" style="margin-bottom:8px">
+          <canvas id="chart-insp" style="height:280px"></canvas>
+          <div id="tip-insp" class="tooltip hidden mono"></div>
+        </div>
+        <div id="insp-legend" class="muted" style="font-size:12px;display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px"></div>
+      </div>
+
+      <div id="insp-cadence-card" class="card hidden" style="margin-bottom:16px">
+        <div class="card-head" style="margin-bottom:8px">
+          <h3 class="card-title">1-Minute Cadence &amp; Stride Length <span class="muted" style="font-weight:500;font-size:12px">(Google Health Intraday)</span></h3>
+          <span id="insp-cadence-summary" class="muted mono" style="font-size:11.5px"></span>
+        </div>
+        <div class="canvas-wrap" style="margin-bottom:6px">
+          <canvas id="chart-cadence" style="height:185px"></canvas>
+          <div id="tip-cadence" class="tooltip hidden mono"></div>
+        </div>
+        <div class="muted" style="font-size:11.5px;display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px">
+          <span><span style="color:var(--violet)">■</span> Cadence (spm) · <span style="color:var(--emerald)">■</span> Stride Length (m)</span>
+          <span>Hover for per-minute running form</span>
+        </div>
+      </div>
+
+      <div class="split-col">
+        <div class="card">
+          <div class="card-head">
+            <h3 id="insp-table-title" class="card-title">1 km Splits</h3>
+            <span id="insp-hygiene" class="muted mono" style="font-size:11.5px"></span>
+          </div>
+          <div id="insp-detail-body" class="table-wrap"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <h3 class="card-title">Weather, Fueling &amp; Notes</h3>
+            <button id="btn-save-edit" class="btn btn-sm btn-primary">Save Changes</button>
+          </div>
+          <div class="form-grid" style="margin-top:0">
+            <div class="form-field">
+              <label>Workout Type</label>
+              <select id="edit-type">
+                <option value="easy_aerobic">Easy / Base</option>
+                <option value="warmup">Warmup</option>
+                <option value="tempo_threshold">Tempo / Threshold</option>
+                <option value="long_run">Long Run / 21K</option>
+                <option value="progression_long">Progression Long</option>
+                <option value="intervals">Intervals</option>
+                <option value="hm_race">HM Race</option>
+                <option value="cross_train_bike">Biking</option>
+                <option value="cross_train_row">Rowing (L2)</option>
+              </select>
+            </div>
+            <div class="form-field">
+              <label>Weather</label>
+              <input id="edit-weather" class="input" type="text" placeholder="e.g. 18°C, 80% RH, NE" />
+            </div>
+            <div class="form-field full">
+              <label>Notes &amp; Fueling Log</label>
+              <textarea id="edit-notes" rows="5" placeholder="Warmup, gels, shoes, how legs felt..."></textarea>
+            </div>
+          </div>
+          <div id="insp-alerts" style="margin-top:12px;font-size:12px" class="muted"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- CAREER ARCHIVE VIEW -->
+    <section id="view-career" class="view">
+      <div id="career-kpi-grid" class="kpi-grid"></div>
+
+      <div id="career-data-sections">
+      <div class="card" style="margin-bottom:18px">
+        <div class="card-head" style="margin-bottom:10px">
+          <h2 class="card-title">All-Time PR Board &amp; Milestones <span class="muted" style="font-weight:500;font-size:12px">(Click any run PR to inspect full 1 km splits)</span></h2>
+          <span id="career-span" class="muted mono" style="font-size:11.5px"></span>
+        </div>
+        <div id="career-pr-grid" class="pr-grid"></div>
+      </div>
+
+      <div class="two-col">
+        <div class="card">
+          <div class="card-head">
+            <h2 class="card-title">Running Volume (Outdoor + Treadmill)</h2>
+            <div class="pill-group" id="career-vol-pills">
+              <button class="pill active" data-mode="yearly">Yearly</button>
+              <button class="pill" data-mode="monthly24">Last 24m</button>
+              <button class="pill" data-mode="monthlyAll">All Months</button>
+            </div>
+          </div>
+          <div class="canvas-wrap">
+            <canvas id="chart-career-vol" style="height:235px"></canvas>
+            <div id="tip-career-vol" class="tooltip hidden mono"></div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <h2 class="card-title">Career Aerobic Efficiency (EF_HRR) Arc</h2>
+            <div class="pill-group" id="career-ef-pills">
+              <button class="pill active" data-mode="median">Quarterly Median</button>
+              <button class="pill" data-mode="best">Quarterly Peak</button>
+            </div>
+          </div>
+          <div class="canvas-wrap">
+            <canvas id="chart-career-ef" style="height:235px"></canvas>
+            <div id="tip-career-ef" class="tooltip hidden mono"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card" style="margin-bottom:18px" id="card-career-bio">
+        <div class="card-head" style="margin-bottom:8px">
+          <h2 class="card-title">Cardiac &amp; Fitness Remodeling <span id="career-bio-span" class="muted mono" style="font-weight:500;font-size:12px"></span></h2>
+          <div class="pill-group" id="career-bio-pills">
+            <button class="pill active" data-mode="hr">Sleep HR &amp; RHR</button>
+            <button class="pill" data-mode="vo2max">VO2max</button>
+            <button class="pill" data-mode="hrv_ms">HRV (ms)</button>
+            <button class="pill" data-mode="weight">Weight (kg)</button>
+          </div>
+        </div>
+        <div id="career-bio-chips" class="bio-chips mono"></div>
+        <div class="canvas-wrap">
+          <canvas id="chart-career-bio" style="height:210px"></canvas>
+          <div id="tip-career-bio" class="tooltip hidden mono"></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <h2 class="card-title">Career Workout Archive <span id="arch-count" class="muted mono" style="font-weight:500"></span></h2>
+          <div class="toolbar" style="margin:0">
+            <input id="arch-search" class="input" type="search" placeholder="Search date, watch, type..." style="width:185px" />
+            <select id="arch-year">
+              <option value="all">All Years</option>
+            </select>
+            <select id="arch-sport">
+              <option value="runs">All Runs (Out + TM)</option>
+              <option value="run_out">Outdoor Runs Only</option>
+              <option value="treadmill">Treadmill Only</option>
+              <option value="hm">Half Marathons (20k+)</option>
+              <option value="10k">10K+ Runs</option>
+              <option value="bike">Biking</option>
+              <option value="row">Rowing</option>
+              <option value="all">All Cardio Sports</option>
+            </select>
+            <select id="arch-device">
+              <option value="all">All Watches</option>
+            </select>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Date</th>
+                <th>Sport</th>
+                <th>Dist</th>
+                <th>Time</th>
+                <th>Pace</th>
+                <th>Avg HR</th>
+                <th>Cadence</th>
+                <th>EF_HRR</th>
+                <th>Device</th>
+                <th>Telemetry</th>
+              </tr>
+            </thead>
+            <tbody id="arch-tbody"></tbody>
+          </table>
+        </div>
+        <div id="arch-pager" class="pager-bar"></div>
+      </div>
+      </div>
+    </section>
+
+    <!-- RACE PREP VIEW -->
+    <section id="view-race" class="view">
+      <div class="split-col">
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <h2 id="plan-heading" class="card-title">Race Training Plan</h2>
+              <div id="plan-progress" class="muted mono" style="font-size:12px;margin-top:2px"></div>
+            </div>
+          </div>
+          <div id="plan-list"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <h2 class="card-title">Half Marathon Pace &amp; 3-Gel Planner</h2>
+            <span id="race-age-badge" class="badge b-long">HM Planner</span>
+          </div>
+
+          <div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:4px">
+            <span class="muted">Target Half Marathon Time</span>
+            <span id="calc-time-display" class="mono" style="font-size:26px;font-weight:800;color:var(--accent)">1:40:00</span>
+          </div>
+          <input id="calc-slider" class="calc-slider" type="range" min="4500" max="9000" step="15" value="6000" />
+          <div class="mono muted" style="display:flex;justify-content:space-between;font-size:11px;margin-bottom:14px">
+            <span>1:15</span><span>1:30</span><span>1:45</span><span>2:00</span><span>2:15</span><span>2:30</span>
+          </div>
+
+          <div id="calc-kpis" class="insp-metrics" style="margin-bottom:14px"></div>
+
+          <div style="font-size:12px;font-weight:700;margin-bottom:6px">Pacing Blueprint (Negative-Split Execution)</div>
+          <div id="calc-splits" class="table-wrap" style="margin-bottom:14px"></div>
+
+          <div style="font-size:12px;font-weight:700;margin-bottom:4px">3-Gel Fueling Schedule (~75–90g carbs)</div>
+          <div id="calc-gels" class="gel-timeline"></div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- MODAL: GOOGLE HEALTH & PROFILE SETTINGS -->
+  <div id="modal-backdrop" class="modal-backdrop hidden">
+    <div class="modal" style="max-width:640px">
+      <div class="card-head">
+        <h3 class="card-title">Settings · Google Health &amp; Athlete Profile</h3>
+        <button id="btn-close-modal" class="btn btn-sm btn-ghost btn-icon" aria-label="Close"><svg class="ic ic-sm"><use href="#ic-close" /></svg></button>
+      </div>
+
+      <div id="mtab-ghealth">
+        <div class="mini-kpi" style="margin-bottom:12px">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+            <div class="lbl">Google Health API (`health.googleapis.com/v4`)</div>
+            <button id="btn-gh-upload-cred" class="btn btn-sm" type="button">Upload OAuth JSON</button>
+            <input id="gh-cred-file" type="file" accept=".json,application/json" style="display:none" />
+          </div>
+          <div id="gh-modal-status" class="val" style="font-size:14px;margin-top:4px">Checking status...</div>
+          <div id="gh-modal-sub" class="muted mono" style="font-size:11.5px;margin-top:4px"></div>
+        </div>
+        <div class="form-grid" style="margin-top:0">
+          <div class="form-field full">
+            <label>Sync Lookback Window</label>
+            <select id="gh-days">
+              <option value="7">Last 7 days</option>
+              <option value="14">Last 14 days</option>
+              <option value="30" selected>Last 30 days</option>
+              <option value="90">Last 90 days</option>
+            </select>
+          </div>
+        </div>
+        <div id="gh-sync-result" class="muted mono" style="font-size:12px;margin-top:10px"></div>
+        <div style="display:flex;justify-content:space-between;gap:8px;margin-top:14px;flex-wrap:wrap">
+          <div style="display:flex;gap:8px;flex-wrap:wrap">
+            <button id="btn-gh-connect-modal" class="btn">Connect / Reconnect</button>
+            <button id="btn-career-backfill" class="btn" title="Import all historical Fitbit / Google Health workouts & multi-year biometrics"><svg class="ic"><use href="#ic-sync" /></svg>Backfill Career</button>
+            <button id="btn-wx-backfill" class="btn" title="Auto-fill Open-Meteo historical weather for all GPS runs"><svg class="ic"><use href="#ic-cloud" /></svg>Backfill Weather</button>
+            <button id="btn-mob-backfill" class="btn" title="Backfill watch cadence, vertical oscillation, GCT & stride for past runs"><svg class="ic"><use href="#ic-bolt" /></svg>Backfill Form</button>
+            <button id="btn-gh-disconnect" class="btn btn-danger" style="display:none">Disconnect</button>
+          </div>
+          <button id="btn-gh-sync-modal" class="btn btn-primary" disabled><svg class="ic"><use href="#ic-sync" /></svg>Sync Now</button>
+        </div>
+
+        <hr style="border:0;border-top:1px solid var(--border);margin:18px 0 14px" />
+
+        <div style="font-size:12px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;margin-bottom:8px">Athlete &amp; Goal Profile</div>
+        <div class="form-grid" style="margin-top:0">
+          <div class="form-field">
+            <label>Target Race Name</label>
+            <input id="prof-race-name" class="input" type="text" placeholder="e.g. Half Marathon" />
+          </div>
+          <div class="form-field">
+            <label>Race Date</label>
+            <input id="prof-race-date" class="input mono" type="date" />
+          </div>
+          <div class="form-field">
+            <label>Target HM Time (H:MM:SS)</label>
+            <input id="prof-target-time" class="input mono" type="text" placeholder="1:40:00" />
+          </div>
+          <div class="form-field">
+            <label>Annual Mileage Goal (km)</label>
+            <input id="prof-annual-km" class="input mono" type="number" min="100" max="10000" step="50" />
+          </div>
+          <div class="form-field">
+            <label>Resting HR (fallback bpm)</label>
+            <input id="prof-rhr" class="input mono" type="number" min="35" max="100" />
+          </div>
+          <div class="form-field">
+            <label>Age / Sex</label>
+            <div style="display:flex;gap:8px">
+              <input id="prof-age" class="input mono" type="number" min="14" max="99" style="width:88px" />
+              <select id="prof-sex" style="flex:1">
+                <option value="male">Male</option>
+                <option value="female">Female</option>
+              </select>
+            </div>
+          </div>
+        </div>
+        <div style="display:flex;justify-content:flex-end;margin-top:12px">
+          <button id="btn-save-profile" class="btn btn-primary" type="button">Save Profile</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: INSTAGRAM SHARE STUDIO -->
+  <div id="share-backdrop" class="modal-backdrop hidden">
+    <div class="modal share-modal">
+      <div class="card-head" style="margin-bottom:12px">
+        <h3 class="card-title" style="display:inline-flex;align-items:center;gap:8px"><svg class="ic" style="color:var(--accent)"><use href="#ic-ig" /></svg>Instagram Share Studio <span class="muted" style="font-weight:500;font-size:12px">(1080p Strava-style Cards &amp; Transparent Stickers)</span></h3>
+        <button id="btn-close-share" class="btn btn-sm btn-ghost btn-icon" aria-label="Close"><svg class="ic ic-sm"><use href="#ic-close" /></svg></button>
+      </div>
+
+      <div class="share-layout">
+        <div id="sh-canvas-stage" class="share-stage">
+          <canvas id="share-canvas"></canvas>
+        </div>
+
+        <div class="share-controls">
+          <div class="sh-section">
+            <label>Format</label>
+            <div class="pill-group" id="sh-format-pills">
+              <button class="pill active" data-val="story">Story 9:16</button>
+              <button class="pill" data-val="post">Post 4:5</button>
+              <button class="pill" data-val="square">Square 1:1</button>
+              <button class="pill" data-val="sticker">Transparent Sticker</button>
+            </div>
+          </div>
+
+          <div class="sh-section">
+            <label>Theme &amp; Background</label>
+            <div class="pill-group" id="sh-theme-pills" style="margin-bottom:8px">
+              <button class="pill active" data-val="ember">Ember Glow</button>
+              <button class="pill" data-val="midnight">Midnight</button>
+              <button class="pill" data-val="emerald">Track Green</button>
+              <button class="pill" data-val="light">Editorial Light</button>
+              <button class="pill" data-val="sticker_white">Sticker (White)</button>
+              <button class="pill" data-val="sticker_dark">Sticker (Dark)</button>
+            </div>
+            <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+              <button id="btn-sh-photo" class="btn btn-sm"><svg class="ic ic-sm"><use href="#ic-photo" /></svg>Add Background Photo</button>
+              <input id="sh-photo-input" type="file" accept="image/*" style="display:none" />
+              <div id="sh-photo-controls" style="display:none;align-items:center;gap:8px;flex:1">
+                <span class="muted" style="font-size:11px">Scrim</span>
+                <input id="sh-scrim" type="range" min="10" max="80" value="48" style="flex:1;accent-color:var(--accent)" />
+                <button id="btn-sh-clear-photo" class="btn btn-sm btn-danger">Clear</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="sh-section">
+            <label>Graphic Overlay</label>
+            <div class="pill-group" id="sh-graphic-pills">
+              <button class="pill active" data-val="auto">Auto (GPS Route / HR Wave)</button>
+              <button class="pill" data-val="hr_wave">HR Waveform</button>
+              <button class="pill" data-val="none">Stats Only</button>
+            </div>
+          </div>
+
+          <div class="form-grid" style="margin-top:0">
+            <div class="form-field full">
+              <label>Headline</label>
+              <input id="sh-title" class="input" type="text" placeholder="e.g. Treadmill Threshold 4×6m" />
+            </div>
+            <div class="form-field full">
+              <label>Subtitle (incline, speed, route, weather)</label>
+              <input id="sh-subtitle" class="input" type="text" placeholder="e.g. 15.0 km/h · 1% Incline · Tempo" />
+            </div>
+            <div class="form-field">
+              <label>Distance (km)</label>
+              <input id="sh-dist" class="input mono" type="text" placeholder="e.g. 9.80" />
+            </div>
+            <div class="form-field">
+              <label>Pace (/km, optional)</label>
+              <input id="sh-pace" class="input mono" type="text" placeholder="e.g. 4:00" />
+            </div>
+          </div>
+
+          <div class="sh-section" style="margin-top:10px">
+            <label>Secondary Stat Chips</label>
+            <div class="sh-checks">
+              <label><input id="sh-show-hr" type="checkbox" checked /> Avg/Max HR</label>
+              <label><input id="sh-show-cad" type="checkbox" checked /> Cadence / Stride</label>
+              <label><input id="sh-show-ef" type="checkbox" checked /> EF_HRR</label>
+              <label><input id="sh-show-wx" type="checkbox" checked /> Weather</label>
+            </div>
+          </div>
+
+          <div class="sh-actions">
+            <button id="btn-sh-download" class="btn btn-primary"><svg class="ic"><use href="#ic-download" /></svg>Download PNG</button>
+            <button id="btn-sh-copy" class="btn"><svg class="ic"><use href="#ic-copy" /></svg>Copy PNG</button>
+            <button id="btn-sh-native" class="btn"><svg class="ic"><use href="#ic-share" /></svg>Share Sheet</button>
+          </div>
+          <div class="muted" style="font-size:11px;margin-top:6px">
+            Tip: For Instagram Stories, choose <strong>Transparent Sticker</strong> → <strong>Copy PNG</strong> (or Download) and paste over any photo/video in IG!
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast hidden"></div>
+  <script type="module" src="/js/main.js"></script>
+</body>
+</html>

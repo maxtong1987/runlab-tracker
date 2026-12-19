@@ -1,0 +1,22 @@
+# Runtime data, TCX files, and Google OAuth credentials/tokens (NEVER commit)
+data/
+*.tcx
+*.gpx
+google_oauth_client.json
+google_health_tokens.json
+
+# Host-only launcher scripts & local overrides
+scripts/
+.env
+.env.*
+
+# Python bytecode & caches
+__pycache__/
+**/__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# Logs & temp files
+*.log
+*.tmp
+.DS_Store

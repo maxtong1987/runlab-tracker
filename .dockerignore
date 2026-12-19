@@ -1,0 +1,21 @@
+# Never bake runtime data, TCX files, or Google OAuth secrets into the image
+data/
+*.log
+*.tmp
+
+# Python bytecode & local caches
+__pycache__/
+**/__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# Host-only scripts & VCS
+scripts/
+.git/
+.gitignore
+
+# Container build config & docs
+Dockerfile
+docker-compose.yml
+.dockerignore
+README.md
