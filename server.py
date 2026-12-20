@@ -10,6 +10,7 @@ from __future__ import annotations
 import json
 import mimetypes
 import os
+import socket
 import sys
 import traceback
 from datetime import datetime
@@ -326,6 +327,33 @@ class WorkoutHandler(BaseHTTPRequestHandler):
         self.send_json({"ok": True})
 
 
+class DualStackHTTPServer(ThreadingHTTPServer):
+    """ThreadingHTTPServer that binds dual-stack IPv6+IPv4 (:: with IPV6_V6ONLY=0)
+    when binding to wildcard hosts so rootless Podman/pasta IPv6 localhost (::1) works."""
+
+    allow_reuse_address = True
+
+    def __init__(self, server_address, RequestHandlerClass, bind_and_activate: bool = True):
+        host, port = server_address
+        if host in ("0.0.0.0", "::", "") and socket.has_ipv6:
+            try:
+                self.address_family = socket.AF_INET6
+                super().__init__(("::", port), RequestHandlerClass, bind_and_activate=False)
+                self.socket.setsockopt(socket.IPPROTO_IPV6, socket.IPV6_V6ONLY, 0)
+                if bind_and_activate:
+                    self.server_bind()
+                    self.server_activate()
+                return
+            except OSError:
+                if getattr(self, "socket", None):
+                    try:
+                        self.socket.close()
+                    except OSError:
+                        pass
+                self.address_family = socket.AF_INET
+        super().__init__(server_address, RequestHandlerClass, bind_and_activate=bind_and_activate)
+
+
 def main() -> None:
     import signal
     import threading
@@ -333,8 +361,7 @@ def main() -> None:
         signal.signal(signal.SIGPIPE, signal.SIG_IGN)
     host = os.environ.get("HOST", "0.0.0.0")
     port = int(os.environ.get("PORT", "8765"))
-    ThreadingHTTPServer.allow_reuse_address = True
-    server = ThreadingHTTPServer((host, port), WorkoutHandler)
+    server = DualStackHTTPServer((host, port), WorkoutHandler)
 
     def _handle_sigterm(_signum, _frame) -> None:
         threading.Thread(target=server.shutdown, daemon=True).start()
