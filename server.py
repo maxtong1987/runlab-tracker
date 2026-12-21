@@ -43,13 +43,8 @@ from backend.sync_service import (
     get_or_fetch_cadence,
     sync_google_health,
 )
-from backend.telemetry import (
-    consume_tcx_handoff,
-    create_tcx_handoff,
-    get_or_fetch_archive_telemetry,
-    get_raw_tcx,
-    get_telemetry,
-)
+from backend.handoff import consume_tcx_handoff, create_tcx_handoff
+from backend.telemetry import get_or_fetch_archive_telemetry, get_raw_tcx, get_telemetry
 
 
 MAX_BODY_BYTES = 2 * 1024 * 1024  # 2 MiB cap for JSON request bodies
@@ -106,6 +101,31 @@ class WorkoutHandler(BaseHTTPRequestHandler):
         raw = self.rfile.read(length) if length > 0 else b"{}"
         return json.loads(raw.decode("utf-8"))
 
+    def _read_json_or_send_error(self) -> dict | None:
+        try:
+            return self.read_json_body()
+        except OverflowError as exc:
+            self.send_json({"error": str(exc)}, status=413)
+            return None
+        except Exception as exc:
+            self.send_json({"error": f"Invalid JSON: {exc}"}, status=400)
+            return None
+
+    def _send_xml_response(self, raw_bytes: bytes, filename: str, cors_origin: str | None = None) -> None:
+        safe_fname = "".join(c if c.isalnum() or c in "._-" else "_" for c in (filename or "activity.tcx")) or "activity.tcx"
+        self.send_response(200)
+        self.send_header("Content-Type", "application/xml; charset=utf-8")
+        self.send_header("Content-Disposition", f'inline; filename="{safe_fname}"')
+        self.send_header("Content-Length", str(len(raw_bytes)))
+        self.send_header("Cache-Control", "no-store")
+        if cors_origin:
+            self.send_header("Access-Control-Allow-Origin", cors_origin)
+            self.send_header("Access-Control-Expose-Headers", "Content-Disposition")
+            self.send_header("Vary", "Origin")
+        self._send_security_headers()
+        self.end_headers()
+        self.wfile.write(raw_bytes)
+
     def do_OPTIONS(self) -> None:
         path = urlparse(self.path).path
         if path.startswith("/api/telemetry/handoff/"):
@@ -149,15 +169,7 @@ class WorkoutHandler(BaseHTTPRequestHandler):
                 self.send_json({"error": "No TCX/GPX file found for this workout."}, status=404)
                 return
             raw_bytes, fname = res
-            safe_fname = "".join(c if c.isalnum() or c in "._-" else "_" for c in fname) or "activity.tcx"
-            self.send_response(200)
-            self.send_header("Content-Type", "application/xml; charset=utf-8")
-            self.send_header("Content-Disposition", f'inline; filename="{safe_fname}"')
-            self.send_header("Content-Length", str(len(raw_bytes)))
-            self.send_header("Cache-Control", "no-store")
-            self._send_security_headers()
-            self.end_headers()
-            self.wfile.write(raw_bytes)
+            self._send_xml_response(raw_bytes, fname)
             return
 
         if path.startswith("/api/telemetry/handoff/"):
@@ -167,18 +179,7 @@ class WorkoutHandler(BaseHTTPRequestHandler):
             if raw_bytes is None:
                 self.send_json({"error": origin_or_err}, status=status)
                 return
-            safe_fname = "".join(c if c.isalnum() or c in "._-" else "_" for c in (fname or "activity.tcx")) or "activity.tcx"
-            self.send_response(200)
-            self.send_header("Content-Type", "application/xml; charset=utf-8")
-            self.send_header("Content-Disposition", f'inline; filename="{safe_fname}"')
-            self.send_header("Content-Length", str(len(raw_bytes)))
-            self.send_header("Cache-Control", "no-store")
-            self.send_header("Access-Control-Allow-Origin", origin_or_err)
-            self.send_header("Access-Control-Expose-Headers", "Content-Disposition")
-            self.send_header("Vary", "Origin")
-            self._send_security_headers()
-            self.end_headers()
-            self.wfile.write(raw_bytes)
+            self._send_xml_response(raw_bytes, fname or "activity.tcx", cors_origin=origin_or_err)
             return
 
         if path == "/api/plan":
@@ -283,13 +284,8 @@ class WorkoutHandler(BaseHTTPRequestHandler):
         if not self._check_same_origin():
             return
         path = urlparse(self.path).path
-        try:
-            body = self.read_json_body()
-        except OverflowError as exc:
-            self.send_json({"error": str(exc)}, status=413)
-            return
-        except Exception as exc:
-            self.send_json({"error": f"Invalid JSON: {exc}"}, status=400)
+        body = self._read_json_or_send_error()
+        if body is None:
             return
 
         if path == "/api/plan":
@@ -365,13 +361,8 @@ class WorkoutHandler(BaseHTTPRequestHandler):
         if urlparse(self.path).path != "/api/workout":
             self.send_json({"error": "Unknown endpoint"}, status=404)
             return
-        try:
-            body = self.read_json_body()
-        except OverflowError as exc:
-            self.send_json({"error": str(exc)}, status=413)
-            return
-        except Exception as exc:
-            self.send_json({"error": f"Invalid JSON: {exc}"}, status=400)
+        body = self._read_json_or_send_error()
+        if body is None:
             return
         try:
             st = body.get("start_time")

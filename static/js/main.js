@@ -1,11 +1,13 @@
 // RunLab Tracker entry point: bootstrap, navigation, Google Health sync & settings modal, theme, resize.
 
-import { $, $$, api, css, fmtTime, state, toast } from './state.js';
+import { $, $$, api, fmtTime, state, toast } from './state.js';
 import { bindDashboardEvents, redrawDashboardCharts, renderDashboard } from './dashboard.js';
 import { bindInspectorEvents, drawCadenceChart, drawInspectorChart, openArchiveInspector, openInspector, populatePicker } from './inspector.js';
 import { bindCareerEvents, populateArchiveFilters, redrawCareerCharts, renderCareer } from './career.js';
 import { bindRaceEvents, renderPlan, renderRaceCalc } from './race.js';
 import { bindShareEvents } from './share.js';
+import { initTheme } from './theme.js';
+import { initPwa, resolveInitialView } from './pwa.js';
 
 function parseTimeToSec(str, fallback = 6000) {
   const parts = String(str || '').trim().split(':').map(Number);
@@ -338,105 +340,14 @@ $('#btn-mob-backfill').addEventListener('click', async () => {
   }
 });
 
-// Theme toggle, realtime sporty style switcher & resize
-const themeBtn = $('#btn-theme');
-const styleSelect = $('#style-select');
-const VALID_STYLES = new Set(['ember', 'volt', 'apex', 'editorial', 'classic']);
-
-function updateFavicon() {
-  const link = $('#app-favicon');
-  const st = document.documentElement.dataset.style || 'ember';
-  const isLight = document.documentElement.classList.contains('light');
-  const isVoltLight = st === 'volt' && isLight;
-  const bg = isVoltLight ? '#111619' : css('--surface-2', '#111619');
-  const acc = isVoltLight ? '#d4ff00' : css('--accent', '#fc4c02');
-  if (link) {
-    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none"><rect x="2" y="2" width="60" height="60" rx="14" fill="${bg}" stroke="${acc}" stroke-opacity="0.5" stroke-width="2.5"/><path d="M18 48L24.5 16H41.5C47.8 16 51.2 19.6 49.8 25.8C48.7 30.6 45.2 33.7 39.6 34.7L46.5 48H36.6L30.8 35.6H29.4L26.8 48H18ZM31.2 28.4H37.8C40.4 28.4 41.8 27.1 42.3 25.1C42.8 23.1 41.6 22 39 22H32.5L31.2 28.4Z" fill="${acc}"/><path d="M13 36.5L51 22.5L51 26.2L13 40.2Z" fill="${bg}"/></svg>`;
-    link.href = `data:image/svg+xml,${encodeURIComponent(svg)}`;
-  }
-  const themeMeta = $('#meta-theme-color');
-  if (themeMeta) themeMeta.setAttribute('content', css('--bg', '#090a0e'));
-}
-
-function applyTheme(light) {
-  document.documentElement.classList.toggle('light', light);
-  themeBtn.innerHTML = ic(light ? 'moon' : 'sun');
-  localStorage.setItem('runlab-theme', light ? 'light' : 'dark');
-  requestAnimationFrame(() => { updateFavicon(); redrawAll(); });
-}
-
-function applyStyle(styleName, announce = false) {
-  const st = VALID_STYLES.has(styleName) ? styleName : 'ember';
-  document.documentElement.dataset.style = st;
-  localStorage.setItem('runlab-style', st);
-  if (styleSelect && styleSelect.value !== st) styleSelect.value = st;
-  requestAnimationFrame(() => { updateFavicon(); redrawAll(); });
-  if (announce) {
-    const label = styleSelect?.selectedOptions?.[0]?.textContent || st;
-    toast(`Style: ${label}`);
-  }
-}
-
-themeBtn.addEventListener('click', () => applyTheme(!document.documentElement.classList.contains('light')));
-styleSelect?.addEventListener('change', e => applyStyle(e.target.value, true));
-
-applyStyle(localStorage.getItem('runlab-style') || 'ember', false);
-if (localStorage.getItem('runlab-theme') === 'light') applyTheme(true);
-
+// Theme, sporty style switcher, resize & PWA lifecycle
+initTheme(redrawAll);
 window.addEventListener('resize', redrawAll);
-
-// PWA Service Worker registration, install prompt, and offline awareness
-let deferredInstallPrompt = null;
-const installBtn = $('#btn-pwa-install');
-const isStandalone = window.matchMedia?.('(display-mode: standalone)').matches || window.navigator.standalone === true;
-
-if ('serviceWorker' in navigator) {
-  window.addEventListener('load', () => {
-    navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch(() => {});
-  });
-}
-
-window.addEventListener('beforeinstallprompt', e => {
-  e.preventDefault();
-  deferredInstallPrompt = e;
-  if (installBtn && !isStandalone) installBtn.classList.remove('hidden');
-});
-
-installBtn?.addEventListener('click', async () => {
-  if (!deferredInstallPrompt) return;
-  deferredInstallPrompt.prompt();
-  try {
-    const choice = await deferredInstallPrompt.userChoice;
-    if (choice?.outcome === 'accepted') {
-      installBtn.classList.add('hidden');
-      toast('Installing RunLab Tracker...');
-    }
-  } catch {
-    // Ignore dismissed prompt errors
-  } finally {
-    deferredInstallPrompt = null;
-  }
-});
-
-window.addEventListener('appinstalled', () => {
-  deferredInstallPrompt = null;
-  installBtn?.classList.add('hidden');
-  toast('RunLab Tracker installed');
-});
-
-window.addEventListener('offline', () => toast('Offline mode — showing cached RunLab data'));
-window.addEventListener('online', () => toast('Back online'));
+initPwa();
 
 // Handle OAuth callback query params, PWA view shortcuts & initial load
 const urlParams = new URLSearchParams(window.location.search);
-const VALID_VIEWS = new Set(['dashboard', 'inspector', 'career', 'race']);
-const initialView = urlParams.get('view');
-
-function applyInitialView() {
-  if (initialView && VALID_VIEWS.has(initialView)) {
-    switchView(initialView);
-  }
-}
+const initialView = resolveInitialView(urlParams);
 
 if (urlParams.get('gh_connected') === '1') {
   window.history.replaceState({}, '', '/');
@@ -449,5 +360,5 @@ if (urlParams.get('gh_connected') === '1') {
   if (urlParams.has('source') || urlParams.has('view')) {
     window.history.replaceState({}, '', '/');
   }
-  loadAll().then(applyInitialView).catch(err => toast(`Load error: ${err.message}`));
+  loadAll().then(() => { if (initialView) switchView(initialView); }).catch(err => toast(`Load error: ${err.message}`));
 }
