@@ -43,7 +43,7 @@ from backend.sync_service import (
     get_or_fetch_cadence,
     sync_google_health,
 )
-from backend.telemetry import get_or_fetch_archive_telemetry, get_telemetry
+from backend.telemetry import get_or_fetch_archive_telemetry, get_raw_tcx, get_telemetry
 
 
 MAX_BODY_BYTES = 2 * 1024 * 1024  # 2 MiB cap for JSON request bodies
@@ -119,6 +119,23 @@ class WorkoutHandler(BaseHTTPRequestHandler):
                 self.send_json({"error": "No TCX/GPX telemetry found for this workout."}, status=404)
             else:
                 self.send_json(data)
+            return
+
+        if path == "/api/telemetry/tcx":
+            res = get_raw_tcx(qs.get("start_time", [""])[0], qs.get("date", [""])[0], qs.get("type", [""])[0])
+            if res is None:
+                self.send_json({"error": "No TCX/GPX file found for this workout."}, status=404)
+                return
+            raw_bytes, fname = res
+            safe_fname = "".join(c if c.isalnum() or c in "._-" else "_" for c in fname) or "activity.tcx"
+            self.send_response(200)
+            self.send_header("Content-Type", "application/xml; charset=utf-8")
+            self.send_header("Content-Disposition", f'inline; filename="{safe_fname}"')
+            self.send_header("Content-Length", str(len(raw_bytes)))
+            self.send_header("Cache-Control", "no-store")
+            self._send_security_headers()
+            self.end_headers()
+            self.wfile.write(raw_bytes)
             return
 
         if path == "/api/plan":

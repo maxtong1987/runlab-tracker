@@ -85,6 +85,9 @@
       <path d="M9 11.5 12 14.5l3-3" />
       <path d="M9 17.5h6" />
     </symbol>
+    <symbol id="ic-flyover" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="square" stroke-linejoin="miter">
+      <path d="M3 18l5-10 4 6 3-4 6 8H3z" />
+    </symbol>
   </svg>
 
   <header class="topbar">
@@ -294,6 +297,7 @@
           </div>
           <div class="insp-actions">
             <select id="insp-picker"></select>
+            <button id="btn-send-flyover" class="btn btn-sm hidden" title="Open GPS route in Flyover Studio to create a 3D video"><svg class="ic ic-sm"><use href="#ic-flyover" /></svg>3D Flyover</button>
             <button id="btn-share-ig" class="btn btn-sm btn-primary" title="Create Strava-style Instagram Story, Post, or Transparent Sticker"><svg class="ic ic-sm"><use href="#ic-ig" /></svg>Share to IG</button>
             <button id="btn-delete-workout" class="btn btn-sm btn-danger">Hide/Delete</button>
           </div>
@@ -609,6 +613,10 @@
                 <option value="female">Female</option>
               </select>
             </div>
+          </div>
+          <div class="form-field full">
+            <label>Flyover Studio URL (optional — auto-uses current host :3456)</label>
+            <input id="prof-flyover-url" class="input mono" type="url" placeholder="Auto (http://hostname:3456)" />
           </div>
         </div>
         <div style="display:flex;justify-content:flex-end;margin-top:12px">

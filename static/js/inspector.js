@@ -8,6 +8,155 @@ let onSwitchView = () => {};
 let onReloadAll = async () => {};
 let currentInspectedWorkout = null;
 
+function hasGpsTelemetry(tel) {
+  if (!tel) return false;
+  if (tel.mode === 'gps_run') return Array.isArray(tel.route) && tel.route.length >= 2;
+  if (tel.mode === 'bike_map') return Array.isArray(tel.legs) && tel.legs.some(l => Array.isArray(l.pts) && l.pts.length >= 2);
+  return false;
+}
+
+function setFlyoverButtonVisible(visible) {
+  const btn = $('#btn-send-flyover');
+  if (btn) btn.classList.toggle('hidden', !visible);
+}
+
+function resolveFlyoverBaseUrl() {
+  const configured = (state.plan?.flyover_url || '').trim().replace(/\/+$/, '');
+  if (configured) {
+    try {
+      const u = new URL(configured);
+      if (u.protocol === 'http:' || u.protocol === 'https:') return u.origin + u.pathname.replace(/\/+$/, '');
+    } catch {
+      // Fall back to automatic resolution
+    }
+  }
+  const proto = window.location.protocol === 'https:' ? 'https:' : 'http:';
+  const host = window.location.hostname;
+  // Reverse-proxy / Tailscale Services subdomain convention: runlab.<domain> -> flyover.<domain>
+  if (/^runlab\./i.test(host)) {
+    const portPart = window.location.port ? `:${window.location.port}` : '';
+    return `${proto}//${host.replace(/^runlab\./i, 'flyover.')}${portPart}`;
+  }
+  return `${proto}//${host}:3456`;
+}
+
+async function sendCurrentWorkoutToFlyover() {
+  const w = currentInspectedWorkout;
+  const tel = state.telemetry;
+  if (!w || !hasGpsTelemetry(tel)) {
+    toast('No GPS trackpoints available for 3D Flyover');
+    return;
+  }
+
+  const flyoverBase = resolveFlyoverBaseUrl();
+  let flyoverOrigin;
+  try {
+    flyoverOrigin = new URL(flyoverBase).origin;
+  } catch {
+    toast('Invalid Flyover Studio URL in Settings');
+    return;
+  }
+
+  const btn = $('#btn-send-flyover');
+  const origHtml = btn ? btn.innerHTML : '';
+  if (btn) {
+    btn.disabled = true;
+    btn.innerHTML = `<svg class="ic ic-sm ic-spin"><use href="#ic-sync" /></svg>Opening...`;
+  }
+
+  // Open Flyover Studio synchronously inside click handler so popup blockers allow it
+  const targetUrl = `${flyoverBase}/?source=runlab`;
+  const popup = window.open(targetUrl, '_blank');
+
+  try {
+    const tcxUrl = `/api/telemetry/tcx?start_time=${encodeURIComponent(w.start_time)}&date=${encodeURIComponent(w.date || '')}&type=${encodeURIComponent(w.type || '')}`;
+    const res = await fetch(tcxUrl, { cache: 'no-store' });
+    if (!res.ok) {
+      const errJson = await res.json().catch(() => ({}));
+      throw new Error(errJson.error || `TCX fetch failed (${res.status})`);
+    }
+    const xml = await res.text();
+    const disp = res.headers.get('Content-Disposition') || '';
+    const fnMatch = disp.match(/filename="([^"]+)"/i);
+    const filename = fnMatch ? fnMatch[1] : `${w.date || 'runlab'}_${w.type || 'activity'}.tcx`;
+    const ti = typeInfo(w.type);
+    const distPart = w.distance_km ? ` (${w.distance_km.toFixed(1)} km)` : '';
+    const title = `${w.date || ''} · ${ti.label}${distPart}`.replace(/^\s*·\s*/, '');
+    const sport = w.type === 'cross_train_bike' ? 'Biking' : 'Running';
+
+    if (!popup) {
+      // Popup was blocked: download TCX so the user can drop it into Flyover Studio
+      const blob = new Blob([xml], { type: 'application/xml;charset=utf-8' });
+      const dl = document.createElement('a');
+      dl.href = URL.createObjectURL(blob);
+      dl.download = filename;
+      dl.click();
+      setTimeout(() => URL.revokeObjectURL(dl.href), 5000);
+      toast('Popup blocked — downloaded TCX file. Drop it into Flyover Studio or allow popups.');
+      return;
+    }
+
+    const payload = { type: 'FLYOVER_LOAD_TCX', xml, filename, title, sport };
+    let settled = false;
+    let timer = null;
+    let deadline = null;
+
+    const cleanup = () => {
+      if (settled) return;
+      settled = true;
+      window.removeEventListener('message', onMsg);
+      if (timer) clearInterval(timer);
+      if (deadline) clearTimeout(deadline);
+    };
+
+    const sendPayload = () => {
+      if (settled) return;
+      if (popup.closed) {
+        cleanup();
+        return;
+      }
+      try {
+        popup.postMessage(payload, flyoverOrigin);
+      } catch {
+        // Ignore transient cross-origin window boot errors
+      }
+    };
+
+    const onMsg = (event) => {
+      if (event.source !== popup || event.origin !== flyoverOrigin) return;
+      const msg = event.data;
+      if (!msg || typeof msg !== 'object') return;
+      if (msg.type === 'FLYOVER_READY') {
+        sendPayload();
+      } else if (msg.type === 'FLYOVER_LOADED') {
+        cleanup();
+        if (msg.ok) toast('Sent GPS route to Flyover Studio!');
+        else toast(`Flyover Studio error: ${msg.error || 'Unable to load TCX'}`);
+      }
+    };
+
+    window.addEventListener('message', onMsg);
+    sendPayload();
+    timer = setInterval(sendPayload, 400);
+    deadline = setTimeout(() => {
+      if (!settled) {
+        cleanup();
+        toast(`Opened Flyover Studio (${flyoverBase}) — if route did not load, check that Flyover Studio is running.`);
+      }
+    }, 15000);
+  } catch (err) {
+    if (popup && !popup.closed) {
+      try { popup.close(); } catch {}
+    }
+    toast(`Flyover handoff failed: ${err.message}`);
+  } finally {
+    if (btn) {
+      btn.disabled = false;
+      btn.innerHTML = origHtml;
+    }
+  }
+}
+
 export function populatePicker() {
   const sel = $('#insp-picker');
   sel.innerHTML = state.workouts.map(w => {
@@ -76,6 +225,7 @@ export async function openInspector(startTime) {
   loadInspectorCadence(w);
 
   $('#insp-detail-body').innerHTML = '<div class="muted" style="padding:16px">Loading telemetry...</div>';
+  setFlyoverButtonVisible(false);
   state.telemetry = null;
   try {
     const url = `/api/telemetry?start_time=${encodeURIComponent(w.start_time)}&date=${encodeURIComponent(w.date)}&type=${encodeURIComponent(w.type || '')}`;
@@ -143,6 +293,7 @@ export async function openArchiveInspector(item) {
   });
 
   $('#insp-detail-body').innerHTML = '<div class="muted" style="padding:16px">Fetching raw TCX telemetry from Google Health archive...</div>';
+  setFlyoverButtonVisible(false);
   state.telemetry = null;
   try {
     const url = `/api/archive/telemetry?gh_name=${encodeURIComponent(item.gh_name || '')}&start_time=${encodeURIComponent(item.start_time)}&sport=${encodeURIComponent(item.sport || '')}`;
@@ -152,6 +303,7 @@ export async function openArchiveInspector(item) {
     renderInspectorTelemetry(item, tel);
   } catch (err) {
     if (state.selectedStartTime !== item.start_time) return;
+    setFlyoverButtonVisible(false);
     const canvas = $('#chart-insp');
     const { ctx, w: cw, h } = setupCanvas(canvas, 140);
     ctx.fillStyle = css('--muted', '#94a3b8');
@@ -167,6 +319,7 @@ export async function openArchiveInspector(item) {
 }
 
 function renderNoTelemetry() {
+  setFlyoverButtonVisible(false);
   const canvas = $('#chart-insp');
   const { ctx, w: cw, h } = setupCanvas(canvas, 140);
   ctx.fillStyle = css('--muted', '#94a3b8');
@@ -181,6 +334,7 @@ function renderNoTelemetry() {
 }
 
 function renderInspectorTelemetry(w, tel) {
+  setFlyoverButtonVisible(hasGpsTelemetry(tel));
   drawInspectorChart();
   const ctrlBar = $('#insp-chart-controls');
   const smoothWrap = $('#insp-smooth-wrap');
@@ -609,6 +763,8 @@ export function bindInspectorEvents(switchViewFn, reloadAllFn) {
     }
   });
   $('#chart-cadence').addEventListener('mouseleave', () => { state.hoverCadence = -1; $('#tip-cadence').classList.add('hidden'); drawCadenceChart(); });
+
+  $('#btn-send-flyover')?.addEventListener('click', sendCurrentWorkoutToFlyover);
 
   $('#btn-save-edit').addEventListener('click', async () => {
     if (!state.selectedStartTime) return;

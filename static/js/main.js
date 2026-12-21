@@ -55,6 +55,7 @@ function populateProfileForm() {
   setVal('#prof-rhr', p.rhr ?? 60);
   setVal('#prof-age', p.age ?? 35);
   setVal('#prof-sex', p.sex || 'male');
+  setVal('#prof-flyover-url', p.flyover_url || '');
 }
 
 const ic = (name, extra = '') => `<svg class="ic${extra ? ' ' + extra : ''}"><use href="#ic-${name}" /></svg>`;
@@ -269,6 +270,7 @@ $('#btn-save-profile')?.addEventListener('click', async () => {
     rhr: Math.max(35, Math.min(100, Number($('#prof-rhr')?.value || 60))),
     age: Math.max(14, Math.min(99, Number($('#prof-age')?.value || 35))),
     sex: $('#prof-sex')?.value || 'male',
+    flyover_url: ($('#prof-flyover-url')?.value || '').trim().replace(/\/+$/, ''),
   };
   try {
     await api('/api/plan', {

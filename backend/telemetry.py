@@ -355,6 +355,36 @@ def _parse_single_tcx(target: Path, run_type: str = "auto") -> dict:
         return parse_indoor_tcx(target, rhr=DEFAULT_RHR)
 
 
+def _merge_tcx_files(files: list[Path]) -> bytes:
+    """Merge multiple single-activity TCX files (e.g. multi-leg bike rides) into one valid TCX XML."""
+    if len(files) == 1:
+        return files[0].read_bytes()
+    ET.register_namespace("", "http://www.garmin.com/xmlschemas/TrainingCenterDatabase/v2")
+    base_tree = ET.parse(files[0])
+    base_act = base_tree.find(".//t:Activity", _TCX_NS)
+    if base_act is None:
+        return files[0].read_bytes()
+    for extra in files[1:]:
+        try:
+            extra_tree = ET.parse(extra)
+            for lap in extra_tree.findall(".//t:Lap", _TCX_NS):
+                base_act.append(lap)
+        except Exception:
+            continue
+    return ET.tostring(base_tree.getroot(), encoding="utf-8", xml_declaration=True)
+
+
+def get_raw_tcx(start_time: str, date_str: str = "", run_type: str = "") -> tuple[bytes, str] | None:
+    """Return raw (xml_bytes, filename) for a workout's cached TCX/GPX file(s)."""
+    files = find_tcx_files(start_time, date_str, run_type)
+    if not files:
+        return None
+    if len(files) > 1 and all(f.suffix.lower() == ".tcx" for f in files):
+        safe_date = date_str.strip() if _SAFE_DATE_RE.fullmatch((date_str or "").strip()) else files[0].stem[:10]
+        return _merge_tcx_files(files), f"{safe_date}_merged.tcx"
+    return files[0].read_bytes(), files[0].name
+
+
 def get_telemetry(start_time: str, date_str: str = "", run_type: str = "") -> dict | None:
     cache_key = f"{start_time}|{run_type}"
     if cache_key in TELEMETRY_CACHE:
