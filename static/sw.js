@@ -1,7 +1,7 @@
 // RunLab Tracker Service Worker
 // - Static app shell & fonts: Stale-While-Revalidate (instant startup over cellular/Tailscale)
 // - Read-only /api/* GETs: Network-First with offline cache fallback (fresh data when online)
-const SHELL_CACHE = 'runlab-shell-v4';
+const SHELL_CACHE = 'runlab-shell-v5';
 const API_CACHE = 'runlab-api-v1';
 const FONT_CACHE = 'runlab-fonts-v1';
 
@@ -81,9 +81,10 @@ self.addEventListener('fetch', event => {
 
   if (url.origin !== self.location.origin) return;
 
-  // Never intercept OAuth redirects or live health checks
+  // Never intercept OAuth redirects, one-time TCX handoffs, or live health checks
   if (
     url.pathname === '/api/health' ||
+    url.pathname.startsWith('/api/telemetry/handoff/') ||
     url.pathname.startsWith('/api/google-health/connect') ||
     url.pathname.startsWith('/api/google-health/callback')
   ) {

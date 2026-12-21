@@ -64,90 +64,41 @@ async function sendCurrentWorkoutToFlyover() {
     btn.innerHTML = `<svg class="ic ic-sm ic-spin"><use href="#ic-sync" /></svg>Opening...`;
   }
 
-  // Open Flyover Studio synchronously inside click handler so popup blockers allow it
-  const targetUrl = `${flyoverBase}/?source=runlab`;
-  const popup = window.open(targetUrl, '_blank');
-
   try {
-    const tcxUrl = `/api/telemetry/tcx?start_time=${encodeURIComponent(w.start_time)}&date=${encodeURIComponent(w.date || '')}&type=${encodeURIComponent(w.type || '')}`;
-    const res = await fetch(tcxUrl, { cache: 'no-store' });
-    if (!res.ok) {
-      const errJson = await res.json().catch(() => ({}));
-      throw new Error(errJson.error || `TCX fetch failed (${res.status})`);
-    }
-    const xml = await res.text();
-    const disp = res.headers.get('Content-Disposition') || '';
-    const fnMatch = disp.match(/filename="([^"]+)"/i);
-    const filename = fnMatch ? fnMatch[1] : `${w.date || 'runlab'}_${w.type || 'activity'}.tcx`;
+    const handoff = await api('/api/telemetry/handoff', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        start_time: w.start_time,
+        date: w.date || '',
+        type: w.type || '',
+        target_origin: flyoverOrigin,
+      }),
+    });
+
     const ti = typeInfo(w.type);
     const distPart = w.distance_km ? ` (${w.distance_km.toFixed(1)} km)` : '';
     const title = `${w.date || ''} · ${ti.label}${distPart}`.replace(/^\s*·\s*/, '');
     const sport = w.type === 'cross_train_bike' ? 'Biking' : 'Running';
+    const tcxHandoffUrl = `${window.location.origin}/api/telemetry/handoff/${encodeURIComponent(handoff.token)}`;
 
-    if (!popup) {
-      // Popup was blocked: download TCX so the user can drop it into Flyover Studio
-      const blob = new Blob([xml], { type: 'application/xml;charset=utf-8' });
-      const dl = document.createElement('a');
-      dl.href = URL.createObjectURL(blob);
-      dl.download = filename;
-      dl.click();
-      setTimeout(() => URL.revokeObjectURL(dl.href), 5000);
-      toast('Popup blocked — downloaded TCX file. Drop it into Flyover Studio or allow popups.');
-      return;
-    }
+    const launchUrl = new URL(`${flyoverBase}/`);
+    launchUrl.searchParams.set('runlab_tcx', tcxHandoffUrl);
+    launchUrl.searchParams.set('title', title);
+    launchUrl.searchParams.set('sport', sport);
 
-    const payload = { type: 'FLYOVER_LOAD_TCX', xml, filename, title, sport };
-    let settled = false;
-    let timer = null;
-    let deadline = null;
+    // Opener-less navigation enables PWA link capturing into an installed Flyover Studio app,
+    // and automatically falls back to a normal browser tab if Flyover Studio is not installed.
+    const link = document.createElement('a');
+    link.href = launchUrl.toString();
+    link.target = '_blank';
+    link.rel = 'noopener';
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
 
-    const cleanup = () => {
-      if (settled) return;
-      settled = true;
-      window.removeEventListener('message', onMsg);
-      if (timer) clearInterval(timer);
-      if (deadline) clearTimeout(deadline);
-    };
-
-    const sendPayload = () => {
-      if (settled) return;
-      if (popup.closed) {
-        cleanup();
-        return;
-      }
-      try {
-        popup.postMessage(payload, flyoverOrigin);
-      } catch {
-        // Ignore transient cross-origin window boot errors
-      }
-    };
-
-    const onMsg = (event) => {
-      if (event.source !== popup || event.origin !== flyoverOrigin) return;
-      const msg = event.data;
-      if (!msg || typeof msg !== 'object') return;
-      if (msg.type === 'FLYOVER_READY') {
-        sendPayload();
-      } else if (msg.type === 'FLYOVER_LOADED') {
-        cleanup();
-        if (msg.ok) toast('Sent GPS route to Flyover Studio!');
-        else toast(`Flyover Studio error: ${msg.error || 'Unable to load TCX'}`);
-      }
-    };
-
-    window.addEventListener('message', onMsg);
-    sendPayload();
-    timer = setInterval(sendPayload, 400);
-    deadline = setTimeout(() => {
-      if (!settled) {
-        cleanup();
-        toast(`Opened Flyover Studio (${flyoverBase}) — if route did not load, check that Flyover Studio is running.`);
-      }
-    }, 15000);
+    toast('Opening GPS route in Flyover Studio...');
   } catch (err) {
-    if (popup && !popup.closed) {
-      try { popup.close(); } catch {}
-    }
     toast(`Flyover handoff failed: ${err.message}`);
   } finally {
     if (btn) {

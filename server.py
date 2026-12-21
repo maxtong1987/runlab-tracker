@@ -43,7 +43,13 @@ from backend.sync_service import (
     get_or_fetch_cadence,
     sync_google_health,
 )
-from backend.telemetry import get_or_fetch_archive_telemetry, get_raw_tcx, get_telemetry
+from backend.telemetry import (
+    consume_tcx_handoff,
+    create_tcx_handoff,
+    get_or_fetch_archive_telemetry,
+    get_raw_tcx,
+    get_telemetry,
+)
 
 
 MAX_BODY_BYTES = 2 * 1024 * 1024  # 2 MiB cap for JSON request bodies
@@ -100,6 +106,22 @@ class WorkoutHandler(BaseHTTPRequestHandler):
         raw = self.rfile.read(length) if length > 0 else b"{}"
         return json.loads(raw.decode("utf-8"))
 
+    def do_OPTIONS(self) -> None:
+        path = urlparse(self.path).path
+        if path.startswith("/api/telemetry/handoff/"):
+            origin = (self.headers.get("Origin") or "").strip()
+            self.send_response(204)
+            if origin:
+                self.send_header("Access-Control-Allow-Origin", origin)
+                self.send_header("Access-Control-Allow-Methods", "GET, OPTIONS")
+                self.send_header("Access-Control-Allow-Headers", "Content-Type")
+                self.send_header("Access-Control-Max-Age", "120")
+                self.send_header("Vary", "Origin")
+            self._send_security_headers()
+            self.end_headers()
+            return
+        self.send_error(HTTPStatus.METHOD_NOT_ALLOWED)
+
     def do_GET(self) -> None:
         parsed = urlparse(self.path)
         path = parsed.path
@@ -133,6 +155,27 @@ class WorkoutHandler(BaseHTTPRequestHandler):
             self.send_header("Content-Disposition", f'inline; filename="{safe_fname}"')
             self.send_header("Content-Length", str(len(raw_bytes)))
             self.send_header("Cache-Control", "no-store")
+            self._send_security_headers()
+            self.end_headers()
+            self.wfile.write(raw_bytes)
+            return
+
+        if path.startswith("/api/telemetry/handoff/"):
+            token = path[len("/api/telemetry/handoff/"):]
+            req_origin = self.headers.get("Origin") or ""
+            raw_bytes, fname, origin_or_err, status = consume_tcx_handoff(token, req_origin)
+            if raw_bytes is None:
+                self.send_json({"error": origin_or_err}, status=status)
+                return
+            safe_fname = "".join(c if c.isalnum() or c in "._-" else "_" for c in (fname or "activity.tcx")) or "activity.tcx"
+            self.send_response(200)
+            self.send_header("Content-Type", "application/xml; charset=utf-8")
+            self.send_header("Content-Disposition", f'inline; filename="{safe_fname}"')
+            self.send_header("Content-Length", str(len(raw_bytes)))
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("Access-Control-Allow-Origin", origin_or_err)
+            self.send_header("Access-Control-Expose-Headers", "Content-Disposition")
+            self.send_header("Vary", "Origin")
             self._send_security_headers()
             self.end_headers()
             self.wfile.write(raw_bytes)
@@ -252,6 +295,22 @@ class WorkoutHandler(BaseHTTPRequestHandler):
         if path == "/api/plan":
             write_json(PLAN_FILE, body)
             self.send_json({"ok": True, "plan": body})
+            return
+
+        if path == "/api/telemetry/handoff":
+            try:
+                res = create_tcx_handoff(
+                    str(body.get("start_time") or ""),
+                    str(body.get("date") or ""),
+                    str(body.get("type") or ""),
+                    str(body.get("target_origin") or ""),
+                )
+                if res is None:
+                    self.send_json({"error": "No TCX/GPX file found for this workout."}, status=404)
+                else:
+                    self.send_json({"ok": True, **res})
+            except ValueError as exc:
+                self.send_json({"error": str(exc)}, status=400)
             return
 
         if path == "/api/google-health/credentials":
