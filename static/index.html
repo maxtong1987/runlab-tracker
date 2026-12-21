@@ -2,9 +2,17 @@
 <html lang="en">
 <head>
   <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <title>RunLab · Workout Tracker</title>
+  <meta name="description" content="Personal running telemetry, readiness, race prep, and career analytics powered by Google Health API." />
+  <meta id="meta-theme-color" name="theme-color" content="#090a0e" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="RunLab" />
+  <link rel="manifest" href="/manifest.webmanifest" />
   <link id="app-favicon" rel="icon" type="image/svg+xml" href="/favicon.svg" />
+  <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png" />
   <script>
     (function () {
       var st = localStorage.getItem('runlab-style') || 'ember';
@@ -71,6 +79,12 @@
     <symbol id="ic-close" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square">
       <path d="M18 6 6 18M6 6l12 12" />
     </symbol>
+    <symbol id="ic-install" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="square" stroke-linejoin="miter">
+      <rect x="4" y="3" width="16" height="18" rx="2.5" />
+      <path d="M12 7v7" />
+      <path d="M9 11.5 12 14.5l3-3" />
+      <path d="M9 17.5h6" />
+    </symbol>
   </svg>
 
   <header class="topbar">
@@ -106,6 +120,9 @@
           <option value="editorial">Track Editorial</option>
           <option value="classic">Classic</option>
         </select>
+        <button id="btn-pwa-install" class="btn btn-ghost hidden" title="Install RunLab as an app" aria-label="Install RunLab app">
+          <svg class="ic"><use href="#ic-install" /></svg>Install
+        </button>
         <button id="btn-gh-settings" class="btn btn-ghost btn-icon" title="Google Health Sync Settings" aria-label="Google Health Sync Settings">
           <svg class="ic"><use href="#ic-settings" /></svg>
         </button>

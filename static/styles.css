@@ -384,3 +384,14 @@ tr.selected-row { background: var(--accent-bg); }
 .sh-checks label { display: inline-flex; align-items: center; gap: 5px; cursor: pointer; }
 .sh-checks input { accent-color: var(--accent); }
 .sh-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 6px; }
+
+/* PWA install button & standalone safe-area polish */
+#btn-pwa-install.hidden { display: none; }
+@media (display-mode: standalone) {
+  .topbar {
+    padding-top: env(safe-area-inset-top, 0px);
+  }
+  body {
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+  }
+}

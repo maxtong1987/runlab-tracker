@@ -95,3 +95,12 @@ Everything is stored locally in `./data/` (mounted to `/app/data` inside the con
 To back up or move RunLab to another machine, simply copy the `./data/` folder. To share the app with a friend, share the repository **without** `./data/`.
 
 > **Security & Network Note:** RunLab is designed as an unauthenticated single-user app for a trusted home LAN or private Tailscale network. If you run it on untrusted or public Wi-Fi, change the port binding in `docker-compose.yml` from `0.0.0.0:8765:8765` to `127.0.0.1:8765:8765` so only your local machine can reach it.
+
+---
+
+## 5. Install as an App (PWA)
+
+RunLab includes full Progressive Web App support (`manifest.webmanifest`, standard + maskable PNG icons, app shortcuts, and an offline-capable Service Worker):
+
+- **Desktop (Chrome / Edge / Brave)**: Open `http://localhost:8765` and click the **Install** button in the top bar (or the browser address bar install icon).
+- **Mobile (Android / iOS)**: Browsers require HTTPS for remote PWA install — expose RunLab over HTTPS via Tailscale Serve (`tailscale serve --bg http://127.0.0.1:8765`) or a reverse proxy, then choose **Install app** (Android) or **Share → Add to Home Screen** (iOS Safari).

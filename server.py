@@ -200,6 +200,8 @@ class WorkoutHandler(BaseHTTPRequestHandler):
 
         if file_path.suffix == ".js":
             ctype = "application/javascript; charset=utf-8"
+        elif file_path.suffix == ".webmanifest":
+            ctype = "application/manifest+json; charset=utf-8"
         else:
             guess, _ = mimetypes.guess_type(str(file_path))
             ctype = f"{guess}; charset=utf-8" if (guess or "").startswith("text/") else (guess or "application/octet-stream")
@@ -208,7 +210,11 @@ class WorkoutHandler(BaseHTTPRequestHandler):
         self.send_response(200)
         self.send_header("Content-Type", ctype)
         self.send_header("Content-Length", str(len(data)))
-        self.send_header("Cache-Control", "no-store")
+        if rel == "sw.js":
+            self.send_header("Cache-Control", "no-cache")
+            self.send_header("Service-Worker-Allowed", "/")
+        else:
+            self.send_header("Cache-Control", "no-store")
         self._send_security_headers()
         self.end_headers()
         self.wfile.write(data)
