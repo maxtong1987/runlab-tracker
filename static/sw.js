@@ -1,6 +1,9 @@
-// RunLab Tracker Service Worker — installable PWA shell + offline-capable read cache.
-const SHELL_CACHE = 'runlab-shell-v1';
+// RunLab Tracker Service Worker
+// - Static app shell & fonts: Stale-While-Revalidate (instant startup over cellular/Tailscale)
+// - Read-only /api/* GETs: Network-First with offline cache fallback (fresh data when online)
+const SHELL_CACHE = 'runlab-shell-v2';
 const API_CACHE = 'runlab-api-v1';
+const FONT_CACHE = 'runlab-fonts-v1';
 
 const SHELL_ASSETS = [
   '/',
@@ -35,7 +38,7 @@ self.addEventListener('install', event => {
 });
 
 self.addEventListener('activate', event => {
-  const keep = new Set([SHELL_CACHE, API_CACHE]);
+  const keep = new Set([SHELL_CACHE, API_CACHE, FONT_CACHE]);
   event.waitUntil(
     caches.keys()
       .then(keys => Promise.all(keys.filter(k => !keep.has(k)).map(k => caches.delete(k))))
@@ -43,11 +46,39 @@ self.addEventListener('activate', event => {
   );
 });
 
+function staleWhileRevalidate(event, cacheName, cacheKey, fetchReq) {
+  return caches.open(cacheName).then(cache =>
+    cache.match(cacheKey).then(cached => {
+      const networkPromise = fetch(fetchReq)
+        .then(res => {
+          if (res && (res.ok || res.type === 'opaque')) {
+            cache.put(cacheKey, res.clone()).catch(() => {});
+          }
+          return res;
+        })
+        .catch(() => cached);
+
+      if (cached) {
+        event.waitUntil(networkPromise);
+        return cached;
+      }
+      return networkPromise;
+    })
+  );
+}
+
 self.addEventListener('fetch', event => {
   const req = event.request;
   if (req.method !== 'GET') return;
 
   const url = new URL(req.url);
+
+  // Cache Google Fonts with Stale-While-Revalidate so mobile cold starts never block on external CSS/woff2
+  if (url.hostname === 'fonts.googleapis.com' || url.hostname === 'fonts.gstatic.com') {
+    event.respondWith(staleWhileRevalidate(event, FONT_CACHE, req, req));
+    return;
+  }
+
   if (url.origin !== self.location.origin) return;
 
   // Never intercept OAuth redirects or live health checks
@@ -59,7 +90,7 @@ self.addEventListener('fetch', event => {
     return;
   }
 
-  // Read-only API GETs: network-first, fall back to last cached snapshot offline
+  // Read-only API GETs: Network-First so workout/readiness data stays fresh, with offline fallback
   if (url.pathname.startsWith('/api/')) {
     event.respondWith(
       fetch(req)
@@ -84,32 +115,16 @@ self.addEventListener('fetch', event => {
     return;
   }
 
-  // HTML navigations (including /?source=pwa and /?view=...): network-first -> cached /
+  // HTML navigations: Stale-While-Revalidate on '/' for instant launch (Network-First on OAuth return params)
   if (req.mode === 'navigate') {
-    event.respondWith(
-      fetch(req)
-        .then(res => {
-          if (res.ok && url.pathname === '/') {
-            const copy = res.clone();
-            caches.open(SHELL_CACHE).then(cache => cache.put('/', copy)).catch(() => {});
-          }
-          return res;
-        })
-        .catch(() => caches.match('/'))
-    );
+    if (url.searchParams.has('gh_connected') || url.searchParams.has('gh_error')) {
+      event.respondWith(fetch(req).catch(() => caches.match('/')));
+      return;
+    }
+    event.respondWith(staleWhileRevalidate(event, SHELL_CACHE, '/', '/'));
     return;
   }
 
-  // Static app shell assets: network-first with cache fallback
-  event.respondWith(
-    fetch(req)
-      .then(res => {
-        if (res.ok) {
-          const copy = res.clone();
-          caches.open(SHELL_CACHE).then(cache => cache.put(req, copy)).catch(() => {});
-        }
-        return res;
-      })
-      .catch(() => caches.match(req))
-  );
+  // Static app shell assets (.js, .css, icons, manifest): Stale-While-Revalidate
+  event.respondWith(staleWhileRevalidate(event, SHELL_CACHE, req, req));
 });
