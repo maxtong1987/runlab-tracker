@@ -45,6 +45,7 @@ from backend.sync_service import (
 )
 from backend.handoff import consume_tcx_handoff, create_tcx_handoff
 from backend.telemetry import get_or_fetch_archive_telemetry, get_raw_tcx, get_telemetry
+from backend.treadmills import get_treadmills_payload, save_treadmills_payload
 
 
 MAX_BODY_BYTES = 2 * 1024 * 1024  # 2 MiB cap for JSON request bodies
@@ -189,6 +190,10 @@ class WorkoutHandler(BaseHTTPRequestHandler):
             self.send_json(plan)
             return
 
+        if path == "/api/treadmills":
+            self.send_json(get_treadmills_payload())
+            return
+
         if path == "/api/analytics":
             self.send_json(compute_analytics())
             return
@@ -291,6 +296,14 @@ class WorkoutHandler(BaseHTTPRequestHandler):
         if path == "/api/plan":
             write_json(PLAN_FILE, body)
             self.send_json({"ok": True, "plan": body})
+            return
+
+        if path == "/api/treadmills":
+            try:
+                saved = save_treadmills_payload(body)
+                self.send_json({"ok": True, **saved})
+            except ValueError as exc:
+                self.send_json({"error": str(exc)}, status=400)
             return
 
         if path == "/api/telemetry/handoff":

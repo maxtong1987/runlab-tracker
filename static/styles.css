@@ -385,6 +385,68 @@ tr.selected-row { background: var(--accent-bg); }
 .sh-checks input { accent-color: var(--accent); }
 .sh-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 6px; }
 
+/* Treadmill Calibration Card */
+#card-treadmill.hidden { display: none; }
+.tm-head-controls {
+  display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+}
+.tm-select {
+  padding: 5px 10px;
+  font-size: 12px;
+  font-weight: 600;
+  border-radius: 8px;
+  cursor: pointer;
+}
+.tm-converter-row {
+  display: flex; align-items: center; justify-content: space-between;
+  gap: 10px 16px; flex-wrap: wrap;
+  padding: 8px 10px;
+  margin-bottom: 10px;
+  border-radius: 9px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+}
+.tm-slider-label {
+  display: inline-flex; align-items: center; gap: 10px;
+  font-size: 12px; font-weight: 600;
+}
+.tm-slider {
+  width: 150px;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+.tm-panel-val {
+  min-width: 68px;
+  font-weight: 700;
+  color: var(--fg);
+}
+.tm-legend {
+  font-size: 11.5px;
+  display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px;
+  margin-top: 8px;
+}
+.tm-leg-group {
+  display: inline-flex; align-items: center; flex-wrap: wrap; gap: 12px;
+}
+.tm-leg-item {
+  display: inline-flex; align-items: center; gap: 5px;
+}
+.tm-swatch {
+  display: inline-block; width: 9px; height: 9px; border-radius: 50%;
+}
+.tm-swatch-ring {
+  background: var(--surface); border: 2px solid var(--amber);
+}
+.tm-swatch-diamond {
+  border-radius: 1px; transform: rotate(45deg); width: 8px; height: 8px;
+}
+.tm-swatch-dash {
+  display: inline-block; width: 14px; border-top: 1.5px dashed var(--muted);
+}
+@media (max-width: 640px) {
+  .tm-slider { width: 120px; }
+}
+
 /* PWA install button, GPS-only Flyover button & standalone safe-area polish */
 #btn-pwa-install.hidden,
 #btn-send-flyover.hidden { display: none; }

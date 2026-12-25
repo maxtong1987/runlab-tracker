@@ -17,6 +17,7 @@ VENDOR_DIR = BASE_DIR / "vendor"
 
 LOCAL_WORKOUTS = DATA_DIR / "workouts.json"
 PLAN_FILE = DATA_DIR / "plan.json"
+TREADMILLS_FILE = DATA_DIR / "treadmills.json"
 BIOMETRICS_FILE = DATA_DIR / "biometrics.json"
 WEATHER_CACHE_FILE = DATA_DIR / "weather_cache.json"
 MOBILITY_CACHE_FILE = DATA_DIR / "mobility_cache.json"

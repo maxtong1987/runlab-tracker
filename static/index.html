@@ -245,6 +245,29 @@
         </div>
       </div>
 
+      <div class="card hidden" style="margin-bottom:18px" id="card-treadmill">
+        <div class="card-head" style="margin-bottom:8px">
+          <h2 class="card-title">Treadmill Calibration <span id="tm-meta" class="muted mono" style="font-weight:500;font-size:12px"></span></h2>
+          <div class="tm-head-controls">
+            <select id="tm-select" class="tm-select" aria-label="Select calibrated treadmill"></select>
+            <div class="pill-group" id="tm-zone-pills"></div>
+          </div>
+        </div>
+        <div class="tm-converter-row">
+          <label class="tm-slider-label">
+            <span class="muted">Panel</span>
+            <input id="tm-slider" class="tm-slider" type="range" min="10.0" max="17.0" step="0.1" value="14.3" />
+            <span id="tm-panel-val" class="mono tm-panel-val">14.3 km/h</span>
+          </label>
+          <div id="tm-chips" class="bio-chips mono" style="margin:0"></div>
+        </div>
+        <div class="canvas-wrap">
+          <canvas id="chart-treadmill" style="height:265px"></canvas>
+          <div id="tip-treadmill" class="tooltip hidden mono"></div>
+        </div>
+        <div id="tm-legend" class="tm-legend muted"></div>
+      </div>
+
       <div class="card">
         <div class="card-head">
           <h2 class="card-title">All Workouts <span id="workout-count" class="muted mono" style="font-weight:500"></span></h2>

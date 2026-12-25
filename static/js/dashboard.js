@@ -3,6 +3,7 @@
 import { $, $$, efVal, esc, fmtPace, fmtTime, state, typeInfo } from './state.js';
 import { bindRecoveryEvents, redrawRecoveryCharts, renderRecoveryPanels } from './dashboard/recovery.js';
 import { bindTrainingEvents, redrawTrainingCharts, renderTrainingPanels } from './dashboard/training.js';
+import { bindTreadmillEvents, drawTreadmillChart, renderTreadmillCard } from './dashboard/treadmill.js';
 
 let onInspectWorkout = () => {};
 
@@ -10,12 +11,14 @@ export function renderDashboard() {
   renderKPIs();
   renderRecoveryPanels();
   renderTrainingPanels();
+  renderTreadmillCard();
   renderWorkoutTable();
 }
 
 export function redrawDashboardCharts() {
   redrawRecoveryCharts();
   redrawTrainingCharts();
+  drawTreadmillChart();
 }
 
 function renderKPIs() {
@@ -98,4 +101,5 @@ export function bindDashboardEvents(inspectFn) {
   $('#type-filter').addEventListener('change', renderWorkoutTable);
   bindRecoveryEvents();
   bindTrainingEvents(onInspectWorkout, renderWorkoutTable);
+  bindTreadmillEvents();
 }

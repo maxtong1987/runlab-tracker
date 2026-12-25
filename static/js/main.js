@@ -162,16 +162,18 @@ async function runGoogleHealthSync(days = 30, silent = false) {
 }
 
 async function loadAll() {
-  const [wRes, pRes, ghRes, anRes] = await Promise.all([
+  const [wRes, pRes, ghRes, anRes, tmRes] = await Promise.all([
     api('/api/workouts'),
     api('/api/plan'),
     api('/api/google-health/status').catch(() => ({ configured: false, connected: false })),
     api('/api/analytics').catch(() => null),
+    api('/api/treadmills').catch(() => ({ treadmills: [] })),
   ]);
   state.workouts = wRes.workouts || [];
   state.plan = pRes;
   state.ghStatus = ghRes;
   state.analytics = anRes;
+  state.treadmills = tmRes?.treadmills || [];
   if (!state.selectedStartTime && state.workouts.length) {
     state.selectedStartTime = state.workouts[0].start_time;
   }
