@@ -24,13 +24,12 @@ if str(BASE_DIR) not in sys.path:
     sys.path.insert(0, str(BASE_DIR))
 
 import google_health  # type: ignore
-from backend.analytics import compute_analytics, get_merged_workouts
+from backend.analytics import compute_analytics, delete_local_workout, get_merged_workouts, patch_local_workout
 from backend.career import compute_career_archive
 from backend.storage import (
     DEFAULT_PLAN,
     GH_CLIENT_FILE,
     GH_TOKEN_FILE,
-    LOCAL_WORKOUTS,
     PLAN_FILE,
     STATIC_DIR,
     read_json,
@@ -378,18 +377,7 @@ class WorkoutHandler(BaseHTTPRequestHandler):
         if body is None:
             return
         try:
-            st = body.get("start_time")
-            if not st:
-                self.send_json({"error": "Missing start_time"}, status=400)
-                return
-            allowed = {"notes", "weather", "type", "distance_km", "avg_hr", "max_hr", "route_bearing"}
-            patch = {k: v for k, v in body.items() if k in allowed}
-            local_state = read_json(LOCAL_WORKOUTS, {"overrides": {}, "custom": [], "deleted": []})
-            cur = local_state.setdefault("overrides", {}).get(st, {})
-            cur.update(patch)
-            local_state["overrides"][st] = cur
-            write_json(LOCAL_WORKOUTS, local_state)
-            self.send_json({"ok": True, "override": cur})
+            self.send_json({"ok": True, "override": patch_local_workout(body)})
         except Exception as exc:
             self.send_json({"error": str(exc)}, status=400)
 
@@ -401,16 +389,11 @@ class WorkoutHandler(BaseHTTPRequestHandler):
             self.send_json({"error": "Unknown endpoint"}, status=404)
             return
         st = parse_qs(parsed.query).get("start_time", [""])[0]
-        if not st:
-            self.send_json({"error": "Missing start_time"}, status=400)
-            return
-        local_state = read_json(LOCAL_WORKOUTS, {"overrides": {}, "custom": [], "deleted": []})
-        local_state["custom"] = [c for c in local_state.get("custom", []) if c.get("start_time") != st]
-        local_state.get("overrides", {}).pop(st, None)
-        if st not in local_state.setdefault("deleted", []):
-            local_state["deleted"].append(st)
-        write_json(LOCAL_WORKOUTS, local_state)
-        self.send_json({"ok": True})
+        try:
+            delete_local_workout(st)
+            self.send_json({"ok": True})
+        except ValueError as exc:
+            self.send_json({"error": str(exc)}, status=400)
 
 
 class DualStackHTTPServer(ThreadingHTTPServer):

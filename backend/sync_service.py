@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import time
 from datetime import datetime
+from pathlib import Path
 
 from backend.analytics import get_merged_workouts, is_noise_workout
 from backend.career import invalidate_career_cache
@@ -28,6 +29,19 @@ from backend.telemetry import clear_telemetry_cache, parse_indoor_tcx
 
 import analyze_run  # type: ignore
 import google_health  # type: ignore
+
+
+def _refresh_biometrics(token: str, vo2_days: int = 180) -> list[dict]:
+    biometrics = google_health.fetch_daily_biometrics(token, days=60)
+    if biometrics:
+        write_json(BIOMETRICS_FILE, biometrics)
+    try:
+        run_vo2 = google_health.fetch_run_vo2_max(token, days=vo2_days)
+        if run_vo2:
+            write_json(RUN_VO2_CACHE_FILE, run_vo2)
+    except Exception:
+        pass
+    return biometrics
 
 
 def get_or_fetch_cadence(start_time: str, duration_s: float = 0.0) -> dict:
@@ -61,13 +75,13 @@ def backfill_weather() -> dict:
         if "indoor" in rb or "treadmill" in rb or "row" in (w.get("type") or ""):
             continue
         coords = w.get("start_coords")
-        lat, lon = 24.999, 121.455
-        if coords and "," in str(coords):
-            try:
-                a, b = str(coords).split(",")[:2]
-                lat, lon = float(a), float(b)
-            except Exception:
-                pass
+        if not coords or "," not in str(coords):
+            continue
+        try:
+            a, b = str(coords).split(",")[:2]
+            lat, lon = float(a), float(b)
+        except Exception:
+            continue
         wx = google_health.fetch_weather_open_meteo(lat, lon, st)
         if wx:
             wx_cache[st] = wx
@@ -90,17 +104,7 @@ def backfill_mobility(days: int = 120) -> dict:
                 updated += 1
             mob_cache[key] = mob
     write_json(MOBILITY_CACHE_FILE, mob_cache)
-
-    biometrics = google_health.fetch_daily_biometrics(token, days=60)
-    if biometrics:
-        write_json(BIOMETRICS_FILE, biometrics)
-    try:
-        run_vo2 = google_health.fetch_run_vo2_max(token, days=max(180, days))
-        if run_vo2:
-            write_json(RUN_VO2_CACHE_FILE, run_vo2)
-    except Exception:
-        pass
-
+    biometrics = _refresh_biometrics(token, vo2_days=max(180, days))
     return {
         "ok": True,
         "scanned": len(exercises),
@@ -110,25 +114,124 @@ def backfill_mobility(days: int = 120) -> dict:
     }
 
 
+def _parse_tcx_exercise(tmp: Path, is_tm_ex: bool, mapped_type: str, rhr: float) -> tuple[dict, str]:
+    if is_tm_ex or mapped_type in ("cross_train_bike", "cross_train_row"):
+        summary = parse_indoor_tcx(tmp, rhr=rhr)["summary"]
+        if is_tm_ex:
+            summary["route_bearing"] = "Indoor/Treadmill"
+            summary["type"] = "easy_aerobic"
+            return summary, "Treadmill"
+        if mapped_type == "cross_train_bike":
+            summary["type"] = "cross_train_bike"
+            return summary, "Biking"
+        summary["route_bearing"] = "Indoor/Rowing"
+        summary["type"] = "cross_train_row"
+        return summary, "Rowing"
+
+    try:
+        return analyze_run.analyze_activity(tmp, run_type=mapped_type, rhr=rhr)["summary"], "Running"
+    except Exception:
+        summary = parse_indoor_tcx(tmp, rhr=rhr)["summary"]
+        if mapped_type != "auto":
+            summary["type"] = mapped_type
+        return summary, "Other"
+
+
+def _build_fallback_summary(
+    dp: dict,
+    ex: dict,
+    interval: dict,
+    res_name: str,
+    disp_name: str,
+    mapped_type: str,
+    is_tm_ex: bool,
+    rhr: float,
+) -> dict | None:
+    st_raw = interval.get("civilStartTime") or interval.get("startTime") or ""
+    end_raw = interval.get("civilEndTime") or interval.get("endTime") or ""
+    ms = ex.get("metricsSummary") or {}
+    dist_km = round(float(ms.get("distanceMillimeters") or 0) / 1_000_000.0, 2)
+    st_ep = google_health.parse_start_epoch(interval.get("startTime") or st_raw) or time.time()
+    en_ep = google_health.parse_start_epoch(interval.get("endTime") or end_raw) or st_ep
+    dur_s = max(0.0, round(en_ep - st_ep, 1))
+    avg_hr = float(ms["averageHeartRateBeatsPerMinute"]) if ms.get("averageHeartRateBeatsPerMinute") else None
+    max_hr = int(round(float(ms["maxHeartRateBeatsPerMinute"]))) if ms.get("maxHeartRateBeatsPerMinute") else None
+    if dur_s < 120 or (dist_km <= 0.05 and avg_hr is None):
+        return None
+
+    dt_local = datetime.fromtimestamp(st_ep).astimezone()
+    avg_pace_s = round(dur_s / dist_km, 1) if (dist_km > 0.1 and dur_s > 0 and "bike" not in mapped_type) else None
+    ef = round(((dist_km * 1000) / (dur_s / 60)) / avg_hr, 3) if (not is_tm_ex and dist_km > 0.1 and dur_s > 0 and avg_hr and mapped_type != "cross_train_bike") else None
+    ef_hrr = round(((dist_km * 1000) / (dur_s / 60)) / (avg_hr - rhr), 3) if (ef and avg_hr and avg_hr > rhr) else None
+    return {
+        "date": dt_local.strftime("%Y-%m-%d"),
+        "start_time": dt_local.isoformat(),
+        "start_coords": None,
+        "route_bearing": "Indoor/Treadmill" if is_tm_ex else disp_name,
+        "weather": "Indoor AC" if is_tm_ex else "",
+        "file": res_name or "google_health",
+        "device": (dp.get("dataSource", {}).get("device", {}).get("displayName")) or "Google Health",
+        "type": "easy_aerobic" if mapped_type == "auto" else mapped_type,
+        "distance_km": dist_km,
+        "lap_distance_km": dist_km,
+        "active_time_s": dur_s,
+        "elapsed_time_s": dur_s,
+        "pause_count": 0,
+        "pause_sec": 0.0,
+        "avg_pace_s": avg_pace_s,
+        "avg_gap_s": None,
+        "avg_hr": round(avg_hr, 1) if avg_hr else None,
+        "max_hr": max_hr,
+        "elev_gain_m": 0.0,
+        "elev_loss_m": 0.0,
+        "rhr": rhr,
+        "ef_overall": ef,
+        "ef_clean_steady": ef,
+        "ef_hrr_overall": ef_hrr,
+        "ef_hrr_clean_steady": ef_hrr,
+        "ohr_glitch_count": 0,
+        "notes": f"Synced from Google Health ({disp_name})",
+    }
+
+
+def _append_to_archive_meta(exercises: list[dict]) -> None:
+    if not (ARCHIVE_META_FILE.exists() and exercises):
+        return
+    try:
+        arch = read_json(ARCHIVE_META_FILE, [])
+        seen_n = {a.get("name") for a in arch}
+        new_arch = 0
+        for dp in exercises:
+            nm = dp.get("name")
+            if nm and nm not in seen_n:
+                ex = dp.get("exercise") or {}
+                arch.append({
+                    "name": nm,
+                    "dataSource": dp.get("dataSource"),
+                    "exercise": {k: v for k, v in ex.items() if k != "splits"},
+                })
+                seen_n.add(nm)
+                new_arch += 1
+        if new_arch > 0:
+            write_json(ARCHIVE_META_FILE, arch)
+            invalidate_career_cache()
+    except Exception:
+        pass
+
+
 def sync_google_health(days: int = 30) -> dict:
     days = max(1, min(180, int(days or 30)))
     token = google_health.get_valid_access_token(GH_CLIENT_FILE, GH_TOKEN_FILE)
     exercises = google_health.list_exercises(token, days=days)
-    biometrics = google_health.fetch_daily_biometrics(token, days=60)
-    if biometrics:
-        write_json(BIOMETRICS_FILE, biometrics)
-    try:
-        run_vo2 = google_health.fetch_run_vo2_max(token, days=180)
-        if run_vo2:
-            write_json(RUN_VO2_CACHE_FILE, run_vo2)
-    except Exception:
-        pass
+    biometrics = _refresh_biometrics(token, vo2_days=180)
     latest_rhr = next((b["rhr"] for b in reversed(biometrics) if b.get("rhr") is not None), None)
+    plan_rhr = read_json(PLAN_FILE, {}).get("rhr") or DEFAULT_RHR
+    rhr = latest_rhr or plan_rhr
 
     existing = get_merged_workouts()
     existing_epochs = [
-        ep for ep in (google_health.parse_start_epoch(w.get("start_time", "")) for w in existing)
-        if ep is not None
+        ep for w in existing
+        if (ep := google_health.parse_start_epoch(w.get("start_time", ""))) is not None
     ]
     combined_bike_dates = {
         w.get("date") for w in existing
@@ -160,10 +263,9 @@ def sync_google_health(days: int = 30) -> dict:
         end_raw = interval.get("civilEndTime") or interval.get("endTime") or ""
         ep = google_health.parse_start_epoch(interval.get("startTime") or st_raw)
         en_ep_chk = google_health.parse_start_epoch(interval.get("endTime") or end_raw)
-        if ep is not None and en_ep_chk is not None and (en_ep_chk - ep) < 120:
-            skipped += 1
-            continue
-        if ep is not None and any(abs(ep - e) <= 120 for e in existing_epochs):
+        if (ep is not None and en_ep_chk is not None and (en_ep_chk - ep) < 120) or (
+            ep is not None and any(abs(ep - e) <= 120 for e in existing_epochs)
+        ):
             skipped += 1
             continue
 
@@ -177,8 +279,6 @@ def sync_google_health(days: int = 30) -> dict:
             skipped += 1
             continue
 
-        plan_rhr = read_json(PLAN_FILE, {}).get("rhr") or DEFAULT_RHR
-        rhr = latest_rhr or plan_rhr
         is_tm_ex = "TREADMILL" in ex_type.upper() or "TREADMILL" in disp_name.upper()
         tcx_bytes = google_health.export_exercise_tcx(token, res_name, dp=dp) if res_name else None
         summary = None
@@ -186,31 +286,7 @@ def sync_google_health(days: int = 30) -> dict:
             tmp = TCX_DIR / f"_gh_{datetime.now().strftime('%Y%m%d%H%M%S%f')}.tcx"
             tmp.write_bytes(tcx_bytes)
             try:
-                if is_tm_ex or mapped_type == "cross_train_bike" or mapped_type == "cross_train_row":
-                    indoor = parse_indoor_tcx(tmp, rhr=rhr)
-                    summary = indoor["summary"]
-                    if is_tm_ex:
-                        summary["route_bearing"] = "Indoor/Treadmill"
-                        summary["type"] = "easy_aerobic"
-                        sport_tag = "Treadmill"
-                    elif mapped_type == "cross_train_bike":
-                        summary["type"] = "cross_train_bike"
-                        sport_tag = "Biking"
-                    else:
-                        summary["route_bearing"] = "Indoor/Rowing"
-                        summary["type"] = "cross_train_row"
-                        sport_tag = "Rowing"
-                else:
-                    try:
-                        res = analyze_run.analyze_activity(tmp, run_type=mapped_type, rhr=rhr)
-                        summary = res["summary"]
-                        sport_tag = "Running"
-                    except Exception:
-                        indoor = parse_indoor_tcx(tmp, rhr=rhr)
-                        summary = indoor["summary"]
-                        if mapped_type != "auto":
-                            summary["type"] = mapped_type
-                        sport_tag = "Other"
+                summary, sport_tag = _parse_tcx_exercise(tmp, is_tm_ex, mapped_type, rhr)
                 if is_noise_workout(summary):
                     tmp.unlink(missing_ok=True)
                     skipped += 1
@@ -224,49 +300,10 @@ def sync_google_health(days: int = 30) -> dict:
                 errors.append(f"{disp_name}: {exc}")
 
         if summary is None:
-            ms = ex.get("metricsSummary") or {}
-            dist_km = round(float(ms.get("distanceMillimeters") or 0) / 1_000_000.0, 2)
-            st_ep = google_health.parse_start_epoch(interval.get("startTime") or st_raw) or time.time()
-            en_ep = google_health.parse_start_epoch(interval.get("endTime") or end_raw) or st_ep
-            dur_s = max(0.0, round(en_ep - st_ep, 1))
-            avg_hr = float(ms["averageHeartRateBeatsPerMinute"]) if ms.get("averageHeartRateBeatsPerMinute") else None
-            max_hr = int(round(float(ms["maxHeartRateBeatsPerMinute"]))) if ms.get("maxHeartRateBeatsPerMinute") else None
-            if dur_s < 120 or (dist_km <= 0.05 and avg_hr is None):
+            summary = _build_fallback_summary(dp, ex, interval, res_name, disp_name, mapped_type, is_tm_ex, rhr)
+            if summary is None:
                 skipped += 1
                 continue
-            dt_local = datetime.fromtimestamp(st_ep).astimezone()
-            avg_pace_s = round(dur_s / dist_km, 1) if (dist_km > 0.1 and dur_s > 0 and "bike" not in mapped_type) else None
-            ef = round(((dist_km * 1000) / (dur_s / 60)) / avg_hr, 3) if (not is_tm_ex and dist_km > 0.1 and dur_s > 0 and avg_hr and mapped_type != "cross_train_bike") else None
-            ef_hrr = round(((dist_km * 1000) / (dur_s / 60)) / (avg_hr - rhr), 3) if (ef and avg_hr and avg_hr > rhr) else None
-            summary = {
-                "date": dt_local.strftime("%Y-%m-%d"),
-                "start_time": dt_local.isoformat(),
-                "start_coords": None,
-                "route_bearing": "Indoor/Treadmill" if is_tm_ex else disp_name,
-                "weather": "Indoor AC" if is_tm_ex else "",
-                "file": res_name or "google_health",
-                "device": (dp.get("dataSource", {}).get("device", {}).get("displayName")) or "Google Health",
-                "type": "easy_aerobic" if mapped_type == "auto" else mapped_type,
-                "distance_km": dist_km,
-                "lap_distance_km": dist_km,
-                "active_time_s": dur_s,
-                "elapsed_time_s": dur_s,
-                "pause_count": 0,
-                "pause_sec": 0.0,
-                "avg_pace_s": avg_pace_s,
-                "avg_gap_s": None,
-                "avg_hr": round(avg_hr, 1) if avg_hr else None,
-                "max_hr": max_hr,
-                "elev_gain_m": 0.0,
-                "elev_loss_m": 0.0,
-                "rhr": rhr,
-                "ef_overall": ef,
-                "ef_clean_steady": ef,
-                "ef_hrr_overall": ef_hrr,
-                "ef_hrr_clean_steady": ef_hrr,
-                "ohr_glitch_count": 0,
-                "notes": f"Synced from Google Health ({disp_name})",
-            }
 
         coords = summary.get("start_coords")
         if coords and "," in str(coords) and summary["start_time"] not in wx_cache:
@@ -291,24 +328,7 @@ def sync_google_health(days: int = 30) -> dict:
     write_json(WEATHER_CACHE_FILE, wx_cache)
     write_json(MOBILITY_CACHE_FILE, mob_cache)
     clear_telemetry_cache()
-
-    if ARCHIVE_META_FILE.exists() and exercises:
-        try:
-            arch = read_json(ARCHIVE_META_FILE, [])
-            seen_n = {a.get("name") for a in arch}
-            new_arch = 0
-            for dp in exercises:
-                nm = dp.get("name")
-                if nm and nm not in seen_n:
-                    ex = dp.get("exercise") or {}
-                    arch.append({"name": nm, "dataSource": dp.get("dataSource"), "exercise": {k: v for k, v in ex.items() if k != "splits"}})
-                    seen_n.add(nm)
-                    new_arch += 1
-            if new_arch > 0:
-                write_json(ARCHIVE_META_FILE, arch)
-                invalidate_career_cache()
-        except Exception:
-            pass
+    _append_to_archive_meta(exercises)
 
     tok_data = read_json(GH_TOKEN_FILE, {})
     if tok_data:

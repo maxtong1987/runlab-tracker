@@ -117,3 +117,14 @@ export function placeTooltip(tipEl, html, mx, rectWidth, maxTipW = 220, topPx = 
   tipEl.style.left = `${Math.min(rectWidth - maxTipW, Math.max(8, mx + 12))}px`;
   tipEl.style.top = `${topPx}px`;
 }
+
+export function placeFloatingTooltip(tipEl, html, px, py, rectWidth, rectHeight, fallbackW = 235, fallbackH = 72) {
+  tipEl.innerHTML = html;
+  tipEl.classList.remove('hidden');
+  const tipW = tipEl.offsetWidth || fallbackW;
+  const tipH = tipEl.offsetHeight || fallbackH;
+  const left = px + 14 + tipW > rectWidth ? Math.max(8, px - tipW - 14) : px + 14;
+  const top = Math.max(6, Math.min(rectHeight - tipH - 6, py - tipH / 2));
+  tipEl.style.left = `${left}px`;
+  tipEl.style.top = `${top}px`;
+}

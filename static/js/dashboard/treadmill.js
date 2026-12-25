@@ -1,7 +1,7 @@
 // Dashboard multi-treadmill empirical speed calibration chart & interactive panel converter.
 
 import { $, $$, css, esc, fmtPace, state } from '../state.js';
-import { setupCanvas } from '../charts.js';
+import { placeFloatingTooltip, setupCanvas } from '../charts.js';
 
 let projectedPts = [];
 
@@ -12,8 +12,7 @@ function getActiveTreadmill() {
 }
 
 function fmtKmhPace(kmh) {
-  if (!kmh || !isFinite(kmh) || kmh <= 0) return '—';
-  return fmtPace(3600 / kmh);
+  return kmh && isFinite(kmh) && kmh > 0 ? fmtPace(3600 / kmh) : '—';
 }
 
 function kindColor(kind) {
@@ -60,10 +59,6 @@ function renderZonePills(tm) {
   const wrap = $('#tm-zone-pills');
   if (!wrap) return;
   const zones = tm?.zones || [];
-  if (!zones.length) {
-    wrap.innerHTML = '';
-    return;
-  }
   const cur = Number(state.tmSliderVal);
   wrap.innerHTML = zones.map(z => {
     const active = Math.abs(cur - Number(z.tm)) < 0.06 ? ' active' : '';
@@ -71,21 +66,40 @@ function renderZonePills(tm) {
   }).join('');
 }
 
+function renderLegend(tm) {
+  const legendEl = $('#tm-legend');
+  if (!legendEl) return;
+  const entries = tm.legend?.length
+    ? tm.legend
+    : [
+        { kind: 'daily', label: 'Daily Trainer', shape: 'dot' },
+        { kind: 'racer', label: 'Carbon Racer', shape: 'dot' },
+      ];
+  const itemsHtml = entries.map(item => {
+    const col = kindColor(item.kind);
+    const swatch = item.shape === 'ring'
+      ? `<span class="tm-swatch tm-swatch-ring" style="border-color:${col}"></span>`
+      : item.shape === 'diamond'
+        ? `<span class="tm-swatch tm-swatch-diamond" style="background:${col}"></span>`
+        : `<span class="tm-swatch" style="background:${col}"></span>`;
+    return `<span class="tm-leg-item">${swatch}${esc(item.label)}</span>`;
+  }).join('');
+  legendEl.innerHTML =
+    `<span class="tm-leg-group">${itemsHtml}<span class="tm-leg-item"><span class="tm-swatch-dash"></span>1:1 True Speed</span></span>` +
+    `<span>Hover points for session details · Drag slider to convert speed</span>`;
+}
+
 function updateReadout(tm) {
   if (!tm) return;
   const valEl = $('#tm-panel-val');
   const chipsEl = $('#tm-chips');
   const metaEl = $('#tm-meta');
-  const legendEl = $('#tm-legend');
   const fit = tm.fit;
   const panelKmh = Number(state.tmSliderVal ?? tm.slider?.default ?? 12.0);
 
   if (valEl) valEl.textContent = `${panelKmh.toFixed(1)} km/h`;
-
   if (metaEl) {
-    const parts = [];
-    if (tm.incline_label) parts.push(tm.incline_label);
-    if (tm.specs) parts.push(tm.specs);
+    const parts = [tm.incline_label, tm.specs].filter(Boolean);
     metaEl.textContent = parts.length ? `(${parts.join(' · ')})` : '';
   }
 
@@ -94,21 +108,17 @@ function updateReadout(tm) {
     if (fit) {
       const real = fit.slope * panelKmh + fit.intercept;
       const biasPct = (panelKmh / real - 1) * 100;
-      const biasSign = biasPct >= 0 ? '+' : '';
       const biasCol = Math.abs(biasPct) > 6 ? 'var(--amber)' : 'var(--emerald)';
       chips.push(`<span>Real <b style="color:var(--accent)">${real.toFixed(2)} km/h</b></span>`);
       chips.push(`<span>Pace <b>${fmtKmhPace(real)}/km</b></span>`);
-      if (tm.hr_model && tm.hr_model.slope) {
+      if (tm.hr_model?.slope) {
         const estHr = Math.round((real - Number(tm.hr_model.intercept || 0)) / Number(tm.hr_model.slope));
-        if (estHr >= 90 && estHr <= 210) {
-          chips.push(`<span>Est HR <b style="color:var(--rose)">~${estHr} bpm</b></span>`);
-        }
+        if (estHr >= 90 && estHr <= 210) chips.push(`<span>Est HR <b style="color:var(--rose)">~${estHr} bpm</b></span>`);
       }
-      chips.push(`<span>Panel <b style="color:${biasCol}">${biasSign}${biasPct.toFixed(1)}%</b></span>`);
+      chips.push(`<span>Panel <b style="color:${biasCol}">${biasPct >= 0 ? '+' : ''}${biasPct.toFixed(1)}%</b></span>`);
       chips.push(
         `<span class="muted">y = ${fit.slope.toFixed(3)}x + ${fit.intercept.toFixed(2)} · R² ${fit.r2.toFixed(2)}` +
-        (fit.se > 0 ? ` (±${fit.se.toFixed(2)})` : '') +
-        `</span>`
+        (fit.se > 0 ? ` (±${fit.se.toFixed(2)})` : '') + '</span>',
       );
     } else {
       chips.push(`<span class="muted">Add ≥2 calibration points to fit linear curve (${(tm.points || []).length} logged)</span>`);
@@ -116,41 +126,183 @@ function updateReadout(tm) {
     chipsEl.innerHTML = chips.join('');
   }
 
-  if (legendEl) {
-    const entries = tm.legend && tm.legend.length
-      ? tm.legend
-      : [
-          { kind: 'daily', label: 'Daily Trainer', shape: 'dot' },
-          { kind: 'racer', label: 'Carbon Racer', shape: 'dot' },
-        ];
-    const itemsHtml = entries.map(item => {
-      const col = kindColor(item.kind);
-      let swatch;
-      if (item.shape === 'ring') {
-        swatch = `<span class="tm-swatch tm-swatch-ring" style="border-color:${col}"></span>`;
-      } else if (item.shape === 'diamond') {
-        swatch = `<span class="tm-swatch tm-swatch-diamond" style="background:${col}"></span>`;
-      } else {
-        swatch = `<span class="tm-swatch" style="background:${col}"></span>`;
-      }
-      return `<span class="tm-leg-item">${swatch}${esc(item.label)}</span>`;
-    }).join('');
-    legendEl.innerHTML =
-      `<span class="tm-leg-group">${itemsHtml}<span class="tm-leg-item"><span class="tm-swatch-dash"></span>1:1 True Speed</span></span>` +
-      `<span>Hover points for session details · Drag slider to convert speed</span>`;
-  }
-
-  // Highlight active zone pill
+  renderLegend(tm);
   $$('#tm-zone-pills .pill').forEach(btn => {
     btn.classList.toggle('active', Math.abs(panelKmh - Number(btn.dataset.tm)) < 0.06);
+  });
+}
+
+function computeAxisBounds(tm) {
+  const pts = tm.points || [];
+  const s = tm.slider || {};
+  const fit = tm.fit;
+  const sMin = Number(s.min ?? 10);
+  const sMax = Number(s.max ?? 17);
+  const allX = [sMin, sMax, ...pts.map(p => Number(p.tm))];
+  const allY = [...pts.map(p => Number(p.out))];
+  if (fit) allY.push(fit.slope * sMin + fit.intercept, fit.slope * sMax + fit.intercept);
+  else allY.push(sMin, sMax);
+  const xMin = Math.floor(Math.min(...allX) - 0.5);
+  const xMax = Math.ceil(Math.max(...allX) + 0.3);
+  const yMin = Math.floor(Math.min(...allY) - 0.8);
+  const yMax = Math.ceil(Math.max(...allY, xMax - 0.5) + 0.5);
+  return { xMin, xMax, yMin, yMax };
+}
+
+function drawAxesAndGrid(ctx, tm, geom, colors) {
+  const { w, h, pad, cw, ch, xMin, xMax, yMin, yMax, xOf, yOf } = geom;
+  ctx.font = '11px ui-monospace, SFMono-Regular, Menlo, monospace';
+  ctx.strokeStyle = colors.border;
+  ctx.lineWidth = 1;
+
+  for (let y = Math.ceil(yMin); y <= Math.floor(yMax); y += 1) {
+    const py = yOf(y);
+    ctx.beginPath(); ctx.moveTo(pad.l, py); ctx.lineTo(w - pad.r, py); ctx.stroke();
+    ctx.fillStyle = colors.muted; ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
+    ctx.fillText(String(y), pad.l - 8, py);
+  }
+  for (let x = Math.ceil(xMin); x <= Math.floor(xMax); x += 1) {
+    const px = xOf(x);
+    ctx.beginPath(); ctx.moveTo(px, pad.t); ctx.lineTo(px, pad.t + ch); ctx.stroke();
+    ctx.fillStyle = colors.muted; ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+    ctx.fillText(String(x), px, pad.t + ch + 6);
+  }
+
+  ctx.fillStyle = colors.muted;
+  ctx.font = '11.5px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+  ctx.textAlign = 'center'; ctx.textBaseline = 'bottom';
+  ctx.fillText(`${tm.name} Panel Speed${tm.incline_label ? ` @ ${tm.incline_label}` : ''} (km/h)`, pad.l + cw / 2, h - 1);
+
+  ctx.save();
+  ctx.translate(12, pad.t + ch / 2);
+  ctx.rotate(-Math.PI / 2);
+  ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+  ctx.fillText('Real Outdoor Speed (km/h)', 0, 0);
+  ctx.restore();
+}
+
+function drawFitCurve(ctx, tm, geom, colors) {
+  const { w, pad, ch, xMin, xMax, yMin, yMax, xOf, yOf } = geom;
+  const fit = tm.fit;
+  const s = tm.slider || {};
+
+  // 1:1 identity line
+  const idLo = Math.max(xMin, yMin);
+  const idHi = Math.min(xMax, yMax);
+  ctx.strokeStyle = colors.muted;
+  ctx.globalAlpha = 0.55;
+  ctx.setLineDash([5, 4]);
+  ctx.lineWidth = 1.5;
+  ctx.beginPath(); ctx.moveTo(xOf(idLo), yOf(idLo)); ctx.lineTo(xOf(idHi), yOf(idHi)); ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.globalAlpha = 1;
+
+  ctx.fillStyle = colors.muted;
+  ctx.font = '11px ui-monospace, monospace';
+  ctx.textAlign = 'right'; ctx.textBaseline = 'bottom';
+  const lblId = idHi - 0.65;
+  ctx.fillText('1:1 True Speed', xOf(lblId), yOf(lblId) - 4);
+  if (!fit) return;
+
+  const fx1 = Math.max(xMin, Number(s.min ?? xMin) - 0.2);
+  const fx2 = Math.min(xMax, Number(s.max ?? xMax) + 0.1);
+  if (fit.se > 0) {
+    ctx.fillStyle = colors.accent;
+    ctx.globalAlpha = 0.12;
+    ctx.beginPath();
+    ctx.moveTo(xOf(fx1), yOf(fit.slope * fx1 + fit.intercept + fit.se));
+    ctx.lineTo(xOf(fx2), yOf(fit.slope * fx2 + fit.intercept + fit.se));
+    ctx.lineTo(xOf(fx2), yOf(fit.slope * fx2 + fit.intercept - fit.se));
+    ctx.lineTo(xOf(fx1), yOf(fit.slope * fx1 + fit.intercept - fit.se));
+    ctx.closePath();
+    ctx.fill();
+    ctx.globalAlpha = 1;
+  }
+
+  ctx.strokeStyle = colors.accent;
+  ctx.lineWidth = 2.4;
+  ctx.beginPath();
+  ctx.moveTo(xOf(fx1), yOf(fit.slope * fx1 + fit.intercept));
+  ctx.lineTo(xOf(fx2), yOf(fit.slope * fx2 + fit.intercept));
+  ctx.stroke();
+
+  if (fit.crossover_kmh != null && fit.crossover_kmh >= xMin && fit.crossover_kmh <= xMax) {
+    const cx = fit.crossover_kmh;
+    ctx.strokeStyle = colors.warn;
+    ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.arc(xOf(cx), yOf(cx), 5.5, 0, Math.PI * 2); ctx.stroke();
+    if (w >= 460) {
+      ctx.fillStyle = colors.fg;
+      ctx.textAlign = 'left'; ctx.textBaseline = 'bottom';
+      ctx.fillText(`1:1 @ ${cx.toFixed(1)}`, xOf(cx) + 8, yOf(cx) - 4);
+    }
+  }
+
+  const selTm = Number(state.tmSliderVal ?? s.default ?? 12.0);
+  const selOut = fit.slope * selTm + fit.intercept;
+  const sx = xOf(selTm), sy = yOf(selOut);
+
+  ctx.strokeStyle = colors.accent;
+  ctx.globalAlpha = 0.45;
+  ctx.setLineDash([3, 3]);
+  ctx.lineWidth = 1.25;
+  ctx.beginPath(); ctx.moveTo(sx, pad.t + ch); ctx.lineTo(sx, sy); ctx.lineTo(pad.l, sy); ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.globalAlpha = 1;
+
+  if (selTm <= yMax && Math.abs(selTm - selOut) > 0.2) {
+    ctx.strokeStyle = colors.warn;
+    ctx.globalAlpha = 0.55;
+    ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(sx, yOf(selTm)); ctx.lineTo(sx, sy); ctx.stroke();
+    ctx.globalAlpha = 1;
+  }
+
+  ctx.fillStyle = colors.accent;
+  ctx.beginPath(); ctx.arc(sx, sy, 5, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = colors.surface; ctx.lineWidth = 1.8; ctx.stroke();
+}
+
+function drawCalibrationPoints(ctx, tm, geom, colors) {
+  const { w, xOf, yOf } = geom;
+  projectedPts = (tm.points || []).map((p, idx) => {
+    const px = xOf(Number(p.tm));
+    const py = yOf(Number(p.out));
+    const r = idx === state.hoverTm ? 7 : 5.2;
+    const col = kindColor(p.kind);
+
+    if (p.kind === 'ref') {
+      ctx.save();
+      ctx.translate(px, py);
+      ctx.rotate(Math.PI / 4);
+      ctx.fillStyle = col;
+      ctx.fillRect(-r * 0.85, -r * 0.85, r * 1.7, r * 1.7);
+      ctx.strokeStyle = colors.surface; ctx.lineWidth = 1.5;
+      ctx.strokeRect(-r * 0.85, -r * 0.85, r * 1.7, r * 1.7);
+      ctx.restore();
+      if (w >= 460 && p.label) {
+        ctx.fillStyle = col;
+        ctx.font = '11px ui-monospace, monospace';
+        ctx.textAlign = 'right'; ctx.textBaseline = 'bottom';
+        ctx.fillText(`${p.label.replace(/^.*\s/, '')} ${Number(p.tm).toFixed(1)}→${Number(p.out).toFixed(1)}`, px - 9, py - 5);
+      }
+    } else if (p.kind === 'kick') {
+      ctx.fillStyle = colors.surface;
+      ctx.beginPath(); ctx.arc(px, py, r, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = col; ctx.lineWidth = 2.2; ctx.stroke();
+    } else {
+      ctx.fillStyle = col;
+      ctx.beginPath(); ctx.arc(px, py, r, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = colors.surface; ctx.lineWidth = 1.6; ctx.stroke();
+    }
+    return { px, py, p };
   });
 }
 
 export function renderTreadmillCard(resetSlider = false) {
   const card = $('#card-treadmill');
   if (!card) return;
-  const list = state.treadmills || [];
-  if (!list.length) {
+  if (!(state.treadmills || []).length) {
     card.classList.add('hidden');
     return;
   }
@@ -169,201 +321,29 @@ export function drawTreadmillChart() {
   if (!canvas || !tm || $('#card-treadmill')?.classList.contains('hidden')) return;
 
   const { ctx, w, h } = setupCanvas(canvas, 265);
-  const fit = tm.fit;
-  const pts = tm.points || [];
-  const s = tm.slider || {};
-
-  const cFg = css('--fg', '#f1f5f9');
-  const cMuted = css('--muted', '#94a3b8');
-  const cBorder = css('--border', 'rgba(148,163,184,0.16)');
-  const cSurface = css('--surface', '#121826');
-  const cAccent = css('--accent', '#38bdf8');
-  const cWarn = css('--amber', '#f59e0b');
-
-  // Dynamic axis ranges so future treadmills with different speeds scale cleanly
-  const allX = [Number(s.min ?? 10), Number(s.max ?? 17), ...pts.map(p => Number(p.tm))];
-  const allY = [...pts.map(p => Number(p.out))];
-  if (fit) {
-    allY.push(fit.slope * Number(s.min ?? 10) + fit.intercept);
-    allY.push(fit.slope * Number(s.max ?? 17) + fit.intercept);
-  } else {
-    allY.push(Number(s.min ?? 10), Number(s.max ?? 17));
-  }
-  const xMin = Math.floor(Math.min(...allX) - 0.5);
-  const xMax = Math.ceil(Math.max(...allX) + 0.3);
-  const yMin = Math.floor(Math.min(...allY) - 0.8);
-  const yMax = Math.ceil(Math.max(...allY, xMax - 0.5) + 0.5);
-
   const pad = { l: 48, r: 18, t: 16, b: 36 };
   const cw = w - pad.l - pad.r;
   const ch = h - pad.t - pad.b;
-  const xOf = v => pad.l + ((v - xMin) / (xMax - xMin)) * cw;
-  const yOf = v => pad.t + (1 - (v - yMin) / (yMax - yMin)) * ch;
+  const { xMin, xMax, yMin, yMax } = computeAxisBounds(tm);
+  const geom = {
+    w, h, pad, cw, ch, xMin, xMax, yMin, yMax,
+    xOf: v => pad.l + ((v - xMin) / (xMax - xMin)) * cw,
+    yOf: v => pad.t + (1 - (v - yMin) / (yMax - yMin)) * ch,
+  };
+  const colors = {
+    fg: css('--fg', '#f1f5f9'),
+    muted: css('--muted', '#94a3b8'),
+    border: css('--border', 'rgba(148,163,184,0.16)'),
+    surface: css('--surface', '#121826'),
+    accent: css('--accent', '#38bdf8'),
+    warn: css('--amber', '#f59e0b'),
+  };
 
-  // Grid & integer ticks
-  ctx.font = '11px ui-monospace, SFMono-Regular, Menlo, monospace';
-  ctx.strokeStyle = cBorder;
-  ctx.lineWidth = 1;
-
-  for (let y = Math.ceil(yMin); y <= Math.floor(yMax); y += 1) {
-    const py = yOf(y);
-    ctx.beginPath(); ctx.moveTo(pad.l, py); ctx.lineTo(w - pad.r, py); ctx.stroke();
-    ctx.fillStyle = cMuted; ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
-    ctx.fillText(String(y), pad.l - 8, py);
-  }
-  for (let x = Math.ceil(xMin); x <= Math.floor(xMax); x += 1) {
-    const px = xOf(x);
-    ctx.beginPath(); ctx.moveTo(px, pad.t); ctx.lineTo(px, pad.t + ch); ctx.stroke();
-    ctx.fillStyle = cMuted; ctx.textAlign = 'center'; ctx.textBaseline = 'top';
-    ctx.fillText(String(x), px, pad.t + ch + 6);
-  }
-
-  // Axis labels
-  ctx.fillStyle = cMuted;
-  ctx.font = '11.5px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
-  ctx.textAlign = 'center'; ctx.textBaseline = 'bottom';
-  const incTxt = tm.incline_label ? ` @ ${tm.incline_label}` : '';
-  ctx.fillText(`${tm.name} Panel Speed${incTxt} (km/h)`, pad.l + cw / 2, h - 1);
-
-  ctx.save();
-  ctx.translate(12, pad.t + ch / 2);
-  ctx.rotate(-Math.PI / 2);
-  ctx.textAlign = 'center'; ctx.textBaseline = 'top';
-  ctx.fillText('Real Outdoor Speed (km/h)', 0, 0);
-  ctx.restore();
-
-  // Clip plot area
+  drawAxesAndGrid(ctx, tm, geom, colors);
   ctx.save();
   ctx.beginPath(); ctx.rect(pad.l, pad.t, cw, ch); ctx.clip();
-
-  // 1:1 identity line (y = x)
-  const idLo = Math.max(xMin, yMin);
-  const idHi = Math.min(xMax, yMax);
-  ctx.strokeStyle = cMuted;
-  ctx.globalAlpha = 0.55;
-  ctx.setLineDash([5, 4]);
-  ctx.lineWidth = 1.5;
-  ctx.beginPath();
-  ctx.moveTo(xOf(idLo), yOf(idLo));
-  ctx.lineTo(xOf(idHi), yOf(idHi));
-  ctx.stroke();
-  ctx.setLineDash([]);
-  ctx.globalAlpha = 1;
-
-  ctx.fillStyle = cMuted;
-  ctx.font = '11px ui-monospace, monospace';
-  ctx.textAlign = 'right'; ctx.textBaseline = 'bottom';
-  const lblId = idHi - 0.65;
-  ctx.fillText('1:1 True Speed', xOf(lblId), yOf(lblId) - 4);
-
-  if (fit) {
-    const fx1 = Math.max(xMin, Number(s.min ?? xMin) - 0.2);
-    const fx2 = Math.min(xMax, Number(s.max ?? xMax) + 0.1);
-
-    // +-1 SE shaded band
-    if (fit.se > 0) {
-      ctx.fillStyle = cAccent;
-      ctx.globalAlpha = 0.12;
-      ctx.beginPath();
-      ctx.moveTo(xOf(fx1), yOf(fit.slope * fx1 + fit.intercept + fit.se));
-      ctx.lineTo(xOf(fx2), yOf(fit.slope * fx2 + fit.intercept + fit.se));
-      ctx.lineTo(xOf(fx2), yOf(fit.slope * fx2 + fit.intercept - fit.se));
-      ctx.lineTo(xOf(fx1), yOf(fit.slope * fx1 + fit.intercept - fit.se));
-      ctx.closePath();
-      ctx.fill();
-      ctx.globalAlpha = 1;
-    }
-
-    // Solid regression line
-    ctx.strokeStyle = cAccent;
-    ctx.lineWidth = 2.4;
-    ctx.beginPath();
-    ctx.moveTo(xOf(fx1), yOf(fit.slope * fx1 + fit.intercept));
-    ctx.lineTo(xOf(fx2), yOf(fit.slope * fx2 + fit.intercept));
-    ctx.stroke();
-
-    // Crossover marker
-    if (fit.crossover_kmh != null && fit.crossover_kmh >= xMin && fit.crossover_kmh <= xMax) {
-      const cxVal = fit.crossover_kmh;
-      ctx.strokeStyle = cWarn;
-      ctx.lineWidth = 1.5;
-      ctx.beginPath();
-      ctx.arc(xOf(cxVal), yOf(cxVal), 5.5, 0, Math.PI * 2);
-      ctx.stroke();
-      if (w >= 460) {
-        ctx.fillStyle = cFg;
-        ctx.font = '11px ui-monospace, monospace';
-        ctx.textAlign = 'left'; ctx.textBaseline = 'bottom';
-        ctx.fillText(`1:1 @ ${cxVal.toFixed(1)}`, xOf(cxVal) + 8, yOf(cxVal) - 4);
-      }
-    }
-
-    // Interactive slider crosshair
-    const selTm = Number(state.tmSliderVal ?? s.default ?? 12.0);
-    const selOut = fit.slope * selTm + fit.intercept;
-    const sx = xOf(selTm), sy = yOf(selOut);
-
-    ctx.strokeStyle = cAccent;
-    ctx.globalAlpha = 0.45;
-    ctx.setLineDash([3, 3]);
-    ctx.lineWidth = 1.25;
-    ctx.beginPath();
-    ctx.moveTo(sx, pad.t + ch); ctx.lineTo(sx, sy);
-    ctx.lineTo(pad.l, sy);
-    ctx.stroke();
-    ctx.setLineDash([]);
-    ctx.globalAlpha = 1;
-
-    // Vertical gap indicator between 1:1 and fit at slider speed
-    if (selTm <= yMax && Math.abs(selTm - selOut) > 0.2) {
-      const yOne = yOf(selTm);
-      ctx.strokeStyle = cWarn;
-      ctx.globalAlpha = 0.55;
-      ctx.lineWidth = 2;
-      ctx.beginPath(); ctx.moveTo(sx, yOne); ctx.lineTo(sx, sy); ctx.stroke();
-      ctx.globalAlpha = 1;
-    }
-
-    ctx.fillStyle = cAccent;
-    ctx.beginPath(); ctx.arc(sx, sy, 5, 0, Math.PI * 2); ctx.fill();
-    ctx.strokeStyle = cSurface; ctx.lineWidth = 1.8; ctx.stroke();
-  }
-
-  // Empirical points
-  projectedPts = pts.map((p, idx) => {
-    const px = xOf(Number(p.tm));
-    const py = yOf(Number(p.out));
-    const isHover = idx === state.hoverTm;
-    const r = isHover ? 7 : 5.2;
-    const col = kindColor(p.kind);
-
-    if (p.kind === 'ref') {
-      ctx.save();
-      ctx.translate(px, py);
-      ctx.rotate(Math.PI / 4);
-      ctx.fillStyle = col;
-      ctx.fillRect(-r * 0.85, -r * 0.85, r * 1.7, r * 1.7);
-      ctx.strokeStyle = cSurface; ctx.lineWidth = 1.5;
-      ctx.strokeRect(-r * 0.85, -r * 0.85, r * 1.7, r * 1.7);
-      ctx.restore();
-      if (w >= 460 && p.label) {
-        ctx.fillStyle = col;
-        ctx.font = '11px ui-monospace, monospace';
-        ctx.textAlign = 'right'; ctx.textBaseline = 'bottom';
-        ctx.fillText(`${p.label.replace(/^.*\s/, '')} ${Number(p.tm).toFixed(1)}→${Number(p.out).toFixed(1)}`, px - 9, py - 5);
-      }
-    } else if (p.kind === 'kick') {
-      ctx.fillStyle = cSurface;
-      ctx.beginPath(); ctx.arc(px, py, r, 0, Math.PI * 2); ctx.fill();
-      ctx.strokeStyle = col; ctx.lineWidth = 2.2; ctx.stroke();
-    } else {
-      ctx.fillStyle = col;
-      ctx.beginPath(); ctx.arc(px, py, r, 0, Math.PI * 2); ctx.fill();
-      ctx.strokeStyle = cSurface; ctx.lineWidth = 1.6; ctx.stroke();
-    }
-    return { px, py, p };
-  });
-
+  drawFitCurve(ctx, tm, geom, colors);
+  drawCalibrationPoints(ctx, tm, geom, colors);
   ctx.restore();
 }
 
@@ -381,23 +361,19 @@ export function bindTreadmillEvents() {
     renderTreadmillCard(true);
   });
 
-  slider?.addEventListener('input', () => {
-    state.tmSliderVal = Number(slider.value);
-    const tm = getActiveTreadmill();
-    updateReadout(tm);
+  const applySpeed = val => {
+    state.tmSliderVal = val;
+    if (slider) slider.value = String(val);
+    updateReadout(getActiveTreadmill());
     drawTreadmillChart();
-  });
+  };
 
+  slider?.addEventListener('input', () => applySpeed(Number(slider.value)));
   zoneWrap?.addEventListener('click', e => {
     const btn = e.target.closest('.pill[data-tm]');
     if (!btn) return;
     const val = Number(btn.dataset.tm);
-    if (!isFinite(val)) return;
-    state.tmSliderVal = val;
-    if (slider) slider.value = String(val);
-    const tm = getActiveTreadmill();
-    updateReadout(tm);
-    drawTreadmillChart();
+    if (isFinite(val)) applySpeed(val);
   });
 
   canvas?.addEventListener('mousemove', e => {
@@ -419,20 +395,14 @@ export function bindTreadmillEvents() {
       const bias = (tmV / outV - 1) * 100;
       const meta = [p.shoe, p.dur].filter(Boolean).join(' · ');
       const hrStr = p.hr != null ? `HR ${Number(p.hr).toFixed(1)} bpm · ` : '';
-      tip.innerHTML =
+      const html =
         `<div style="font-weight:700;color:var(--fg)">${esc(p.label || 'Calibration Point')}</div>` +
         (meta ? `<div class="muted">${esc(meta)}</div>` : '') +
         `<div>Panel <b>${tmV.toFixed(1)}</b> (${fmtKmhPace(tmV)}) → Real <b>${outV.toFixed(2)}</b> (${fmtKmhPace(outV)})</div>` +
         `<div class="muted">${hrStr}Panel ${bias >= 0 ? '+' : ''}${bias.toFixed(1)}%</div>`;
-      tip.classList.remove('hidden');
-      const tipW = tip.offsetWidth || 235;
-      const tipH = tip.offsetHeight || 72;
-      const left = px + 14 + tipW > rect.width ? Math.max(8, px - tipW - 14) : px + 14;
-      const top = Math.max(6, Math.min(rect.height - tipH - 6, py - tipH / 2));
-      tip.style.left = `${left}px`;
-      tip.style.top = `${top}px`;
-    } else if (tip) {
-      tip.classList.add('hidden');
+      placeFloatingTooltip(tip, html, px, py, rect.width, rect.height);
+    } else {
+      tip?.classList.add('hidden');
     }
   });
 
