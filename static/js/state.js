@@ -109,7 +109,7 @@ export function weekStartISO(dateStr) {
   return d.toISOString().slice(0, 10);
 }
 
-// Local-calendar YYYY-MM-DD (never toISOString(), which is UTC and lags 8h in Taipei).
+// Local-calendar YYYY-MM-DD (never toISOString(), which is UTC and lags local time in UTC+ zones).
 export function localISODate(d = new Date()) {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
