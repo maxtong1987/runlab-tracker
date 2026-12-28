@@ -2,33 +2,60 @@
 
 from __future__ import annotations
 
+import threading
 import time
+from contextlib import contextmanager
 from datetime import datetime
 from pathlib import Path
 
-from backend.analytics import get_merged_workouts, is_noise_workout
+from backend.analytics import deleted_epochs, get_merged_workouts, is_noise_workout
 from backend.career import invalidate_career_cache
 from backend.storage import (
     ARCHIVE_META_FILE,
     BIOMETRICS_FILE,
     CADENCE_CACHE_FILE,
     CAREER_BIO_FILE,
+    DEFAULT_LOCAL_STATE,
     DEFAULT_RHR,
     GH_CLIENT_FILE,
     GH_TOKEN_FILE,
     LOCAL_WORKOUTS,
     MOBILITY_CACHE_FILE,
-    PLAN_FILE,
     RUN_VO2_CACHE_FILE,
     TCX_DIR,
     WEATHER_CACHE_FILE,
     read_json,
+    read_local_state,
+    read_plan,
+    update_json,
     write_json,
 )
 from backend.telemetry import clear_telemetry_cache, parse_indoor_tcx
 
 import analyze_run  # type: ignore
 import google_health  # type: ignore
+
+# Only one Google Health sync / backfill may run at a time (they rewrite the same files).
+_SYNC_LOCK = threading.Lock()
+
+
+class SyncInProgressError(RuntimeError):
+    """Raised when a sync/backfill is requested while another one is still running."""
+
+
+@contextmanager
+def _exclusive_sync():
+    if not _SYNC_LOCK.acquire(blocking=False):
+        raise SyncInProgressError("A Google Health sync is already running — try again in a moment.")
+    try:
+        yield
+    finally:
+        _SYNC_LOCK.release()
+
+
+def _merge_dict_cache(path: Path, new_entries: dict) -> None:
+    if new_entries:
+        update_json(path, {}, lambda cur: {**(cur if isinstance(cur, dict) else {}), **new_entries})
 
 
 def _refresh_biometrics(token: str, vo2_days: int = 180) -> list[dict]:
@@ -58,15 +85,14 @@ def get_or_fetch_cadence(start_time: str, duration_s: float = 0.0) -> dict:
     token = google_health.get_valid_access_token(GH_CLIENT_FILE, GH_TOKEN_FILE)
     res = google_health.fetch_intraday_cadence(token, start_time, duration_s)
     if res.get("series"):
-        cad_cache[start_time] = res
-        write_json(CADENCE_CACHE_FILE, cad_cache)
+        _merge_dict_cache(CADENCE_CACHE_FILE, {start_time: res})
     return res
 
 
 def backfill_weather() -> dict:
     workouts = get_merged_workouts()
     wx_cache = read_json(WEATHER_CACHE_FILE, {})
-    updated = 0
+    new_wx: dict = {}
     for w in workouts:
         st = w.get("start_time", "")
         if not st or st in wx_cache:
@@ -84,32 +110,29 @@ def backfill_weather() -> dict:
             continue
         wx = google_health.fetch_weather_open_meteo(lat, lon, st)
         if wx:
-            wx_cache[st] = wx
-            updated += 1
-    write_json(WEATHER_CACHE_FILE, wx_cache)
-    return {"ok": True, "updated": updated, "total_cached": len(wx_cache)}
+            new_wx[st] = wx
+    _merge_dict_cache(WEATHER_CACHE_FILE, new_wx)
+    return {"ok": True, "updated": len(new_wx), "total_cached": len(read_json(WEATHER_CACHE_FILE, {}))}
 
 
 def backfill_mobility(days: int = 120) -> dict:
     days = max(7, min(365, int(days or 120)))
-    token = google_health.get_valid_access_token(GH_CLIENT_FILE, GH_TOKEN_FILE)
-    exercises = google_health.list_exercises(token, days=days, max_pages=10)
-    mob_cache = read_json(MOBILITY_CACHE_FILE, {})
-    updated = 0
-    for dp in exercises:
-        mob = google_health.extract_mobility_metrics(dp)
-        if mob and mob.get("gh_start_time"):
-            key = mob["gh_start_time"]
-            if key not in mob_cache:
-                updated += 1
-            mob_cache[key] = mob
-    write_json(MOBILITY_CACHE_FILE, mob_cache)
-    biometrics = _refresh_biometrics(token, vo2_days=max(180, days))
+    with _exclusive_sync():
+        token = google_health.get_valid_access_token(GH_CLIENT_FILE, GH_TOKEN_FILE)
+        exercises = google_health.list_exercises(token, days=days, max_pages=10)
+        known = set(read_json(MOBILITY_CACHE_FILE, {}).keys())
+        new_mob: dict = {}
+        for dp in exercises:
+            mob = google_health.extract_mobility_metrics(dp)
+            if mob and mob.get("gh_start_time"):
+                new_mob[mob["gh_start_time"]] = mob
+        _merge_dict_cache(MOBILITY_CACHE_FILE, new_mob)
+        biometrics = _refresh_biometrics(token, vo2_days=max(180, days))
     return {
         "ok": True,
         "scanned": len(exercises),
-        "updated": updated,
-        "total_cached": len(mob_cache),
+        "updated": len(set(new_mob) - known),
+        "total_cached": len(read_json(MOBILITY_CACHE_FILE, {})),
         "biometrics_days": len(biometrics),
     }
 
@@ -221,11 +244,40 @@ def _append_to_archive_meta(exercises: list[dict]) -> None:
 
 def sync_google_health(days: int = 30) -> dict:
     days = max(1, min(180, int(days or 30)))
+    with _exclusive_sync():
+        return _sync_google_health(days)
+
+
+def _merge_synced_workouts(added: list[dict], combined_bike_dates: set) -> None:
+    """Re-read workouts.json under the data lock and merge only the newly synced entries,
+    so overrides/deletions saved while the (slow) sync was running are never overwritten."""
+    new_keys = {s["start_time"] for s in added}
+
+    def _apply(state):
+        if not isinstance(state, dict):
+            state = {}
+        custom = state.get("custom") if isinstance(state.get("custom"), list) else []
+        custom = [
+            c for c in custom
+            if isinstance(c, dict)
+            and not is_noise_workout(c)
+            and not (c.get("type") == "cross_train_bike" and c.get("date") in combined_bike_dates and c.get("source") == "google_health")
+            and c.get("start_time") not in new_keys
+        ]
+        state["custom"] = custom + added
+        state.setdefault("overrides", {})
+        state.setdefault("deleted", [])
+        return state
+
+    update_json(LOCAL_WORKOUTS, DEFAULT_LOCAL_STATE, _apply)
+
+
+def _sync_google_health(days: int) -> dict:
     token = google_health.get_valid_access_token(GH_CLIENT_FILE, GH_TOKEN_FILE)
     exercises = google_health.list_exercises(token, days=days)
     biometrics = _refresh_biometrics(token, vo2_days=180)
     latest_rhr = next((b["rhr"] for b in reversed(biometrics) if b.get("rhr") is not None), None)
-    plan_rhr = read_json(PLAN_FILE, {}).get("rhr") or DEFAULT_RHR
+    plan_rhr = read_plan().get("rhr") or DEFAULT_RHR
     rhr = latest_rhr or plan_rhr
 
     existing = get_merged_workouts()
@@ -233,19 +285,15 @@ def sync_google_health(days: int = 30) -> dict:
         ep for w in existing
         if (ep := google_health.parse_start_epoch(w.get("start_time", ""))) is not None
     ]
+    # Deleted workouts are hidden from `existing`; include them so they are not re-downloaded.
+    existing_epochs.extend(deleted_epochs(read_local_state()))
     combined_bike_dates = {
         w.get("date") for w in existing
         if w.get("type") == "cross_train_bike" and (w.get("distance_km") or 0) >= 30
     }
-    local_state = read_json(LOCAL_WORKOUTS, {"overrides": {}, "custom": [], "deleted": []})
     wx_cache = read_json(WEATHER_CACHE_FILE, {})
-    mob_cache = read_json(MOBILITY_CACHE_FILE, {})
-
-    local_state["custom"] = [
-        c for c in local_state.get("custom", [])
-        if not is_noise_workout(c)
-        and not (c.get("type") == "cross_train_bike" and c.get("date") in combined_bike_dates and c.get("source") == "google_health")
-    ]
+    new_wx: dict = {}
+    new_mob: dict = {}
 
     added: list[dict] = []
     skipped = 0
@@ -256,7 +304,7 @@ def sync_google_health(days: int = 30) -> dict:
         res_name = dp.get("name") or ""
         mob = google_health.extract_mobility_metrics(dp)
         if mob and mob.get("gh_start_time"):
-            mob_cache[mob["gh_start_time"]] = mob
+            new_mob[mob["gh_start_time"]] = mob
 
         interval = ex.get("interval") or {}
         st_raw = interval.get("civilStartTime") or interval.get("startTime") or ""
@@ -298,6 +346,7 @@ def sync_google_health(days: int = 30) -> dict:
             except Exception as exc:
                 tmp.unlink(missing_ok=True)
                 errors.append(f"{disp_name}: {exc}")
+                summary = None
 
         if summary is None:
             summary = _build_fallback_summary(dp, ex, interval, res_name, disp_name, mapped_type, is_tm_ex, rhr)
@@ -311,22 +360,21 @@ def sync_google_health(days: int = 30) -> dict:
                 lat, lon = [float(x) for x in str(coords).split(",")[:2]]
                 wx = google_health.fetch_weather_open_meteo(lat, lon, summary["start_time"])
                 if wx:
-                    wx_cache[summary["start_time"]] = wx
+                    new_wx[summary["start_time"]] = wx
                     summary["weather"] = wx["label"]
             except Exception:
                 pass
 
         summary["source"] = "google_health"
         summary["google_health_name"] = res_name
-        local_state["custom"] = [c for c in local_state.get("custom", []) if c.get("start_time") != summary["start_time"]]
-        local_state["custom"].append(summary)
+        added = [a for a in added if a.get("start_time") != summary["start_time"]]
         added.append(summary)
         if ep is not None:
             existing_epochs.append(ep)
 
-    write_json(LOCAL_WORKOUTS, local_state)
-    write_json(WEATHER_CACHE_FILE, wx_cache)
-    write_json(MOBILITY_CACHE_FILE, mob_cache)
+    _merge_synced_workouts(added, combined_bike_dates)
+    _merge_dict_cache(WEATHER_CACHE_FILE, new_wx)
+    _merge_dict_cache(MOBILITY_CACHE_FILE, new_mob)
     clear_telemetry_cache()
     _append_to_archive_meta(exercises)
 
@@ -351,18 +399,19 @@ def sync_google_health(days: int = 30) -> dict:
 
 def backfill_career_archive() -> dict:
     """Backfill the user's entire historical Google Health exercise archive & multi-year biometrics."""
-    token = google_health.get_valid_access_token(GH_CLIENT_FILE, GH_TOKEN_FILE)
-    exercises = google_health.fetch_all_exercises(token)
-    write_json(ARCHIVE_META_FILE, exercises)
+    with _exclusive_sync():
+        token = google_health.get_valid_access_token(GH_CLIENT_FILE, GH_TOKEN_FILE)
+        exercises = google_health.fetch_all_exercises(token)
+        write_json(ARCHIVE_META_FILE, exercises)
 
-    bio_quarters = 0
-    bio_err = None
-    try:
-        cb = google_health.fetch_career_biometrics(token)
-        write_json(CAREER_BIO_FILE, cb)
-        bio_quarters = len(cb.get("quarterly") or [])
-    except Exception as exc:
-        bio_err = str(exc)
+        bio_quarters = 0
+        bio_err = None
+        try:
+            cb = google_health.fetch_career_biometrics(token)
+            write_json(CAREER_BIO_FILE, cb)
+            bio_quarters = len(cb.get("quarterly") or [])
+        except Exception as exc:
+            bio_err = str(exc)
 
     invalidate_career_cache()
     return {

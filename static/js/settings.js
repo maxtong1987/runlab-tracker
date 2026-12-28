@@ -78,7 +78,14 @@ function closeSettingsModal() {
   $('#modal-backdrop').classList.add('hidden');
 }
 
+let syncInFlight = false;
+
 export async function runGoogleHealthSync(loadAll, days = 30, silent = false) {
+  if (syncInFlight) {
+    if (!silent) toast('A sync is already running');
+    return;
+  }
+  syncInFlight = true;
   const topBtn = $('#btn-gh-action');
   const syncBtn = $('#btn-gh-sync-modal');
   const resEl = $('#gh-sync-result');
@@ -101,6 +108,7 @@ export async function runGoogleHealthSync(loadAll, days = 30, silent = false) {
     resEl.textContent = `Sync error: ${err.message}`;
     if (!silent) toast(`Sync failed: ${err.message}`);
   } finally {
+    syncInFlight = false;
     topBtn.disabled = false;
     renderGoogleHealthUI();
   }

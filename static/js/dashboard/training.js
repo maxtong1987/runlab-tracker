@@ -1,6 +1,6 @@
 // Dashboard training charts: Weekly Load, EF_HRR Aerobic Efficiency trend, and Running Form & Biomechanics.
 
-import { $, $$, css, efVal, fmtPace, state, typeInfo, weekStartISO } from '../state.js';
+import { $, $$, addDaysISO, css, efVal, fmtPace, localISODate, state, typeInfo, weekStartISO } from '../state.js';
 import { placeTooltip, setupCanvas } from '../charts.js';
 
 const FORM_META = {
@@ -24,9 +24,13 @@ export function redrawTrainingCharts() {
   drawFormChart();
 }
 
+const WEEKLY_WINDOW_WEEKS = 12;
+
 function getWeeklyBuckets() {
+  // Rolling window: the current Monday-week plus the previous 11 (no hardcoded start date).
+  const cutoff = addDaysISO(weekStartISO(localISODate()), -7 * (WEEKLY_WINDOW_WEEKS - 1));
   const map = new Map();
-  state.workouts.filter(w => w.date >= '2026-11-16').forEach(w => {
+  state.workouts.filter(w => w.date >= cutoff).forEach(w => {
     const wk = weekStartISO(w.date);
     if (!map.has(wk)) map.set(wk, { wk, easyH: 0, qualH: 0, crossH: 0, easyKm: 0, qualKm: 0, runs: 0, all: 0 });
     const b = map.get(wk);

@@ -123,6 +123,8 @@ const initialView = resolveInitialView(urlParams);
 
 if (urlParams.get('gh_connected') === '1') {
   window.history.replaceState({}, '', '/');
+  // Suppress loadAll()'s silent auto-sync: we run exactly one explicit initial sync below.
+  state.autoSyncedOnce = true;
   loadAll().then(() => { toast('Google Health connected! Running initial sync...'); runGoogleHealthSync(loadAll, 30); });
 } else if (urlParams.get('gh_error')) {
   const err = urlParams.get('gh_error');

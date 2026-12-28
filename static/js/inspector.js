@@ -298,27 +298,47 @@ export function bindInspectorEvents(switchViewFn, reloadAllFn) {
   bindInspectorChartEvents();
 
   $('#btn-save-edit').addEventListener('click', async () => {
-    if (!state.selectedStartTime) return;
-    await api('/api/workout', {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        start_time: state.selectedStartTime,
-        type: $('#edit-type').value,
-        weather: $('#edit-weather').value.trim(),
-        notes: $('#edit-notes').value.trim(),
-      }),
-    });
+    // Always save against the workout actually shown in the Inspector, never a stale selection.
+    const target = currentInspectedWorkout?.start_time;
+    if (!target || target !== state.selectedStartTime) {
+      toast('Open a workout before saving');
+      return;
+    }
+    try {
+      await api('/api/workout', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          start_time: target,
+          type: $('#edit-type').value,
+          weather: $('#edit-weather').value.trim(),
+          notes: $('#edit-notes').value.trim(),
+        }),
+      });
+    } catch (err) {
+      toast(`Save failed: ${err.message}`);
+      return;
+    }
     toast('Saved workout notes & weather');
     await onReloadAll();
-    openInspector(state.selectedStartTime);
+    openInspector(target);
   });
 
   $('#btn-delete-workout').addEventListener('click', async () => {
-    if (!state.selectedStartTime) return;
+    const target = currentInspectedWorkout?.start_time;
+    if (!target || target !== state.selectedStartTime) return;
     if (!confirm('Remove this workout from the tracker view?')) return;
-    await api(`/api/workout?start_time=${encodeURIComponent(state.selectedStartTime)}`, { method: 'DELETE' });
+    try {
+      await api(`/api/workout?start_time=${encodeURIComponent(target)}`, { method: 'DELETE' });
+    } catch (err) {
+      toast(`Delete failed: ${err.message}`);
+      return;
+    }
+    // Fully reset Inspector state so a later Save can never target a different workout.
     state.selectedStartTime = null;
+    state.telemetry = null;
+    currentInspectedWorkout = null;
+    ['#edit-weather', '#edit-notes'].forEach(sel => { const el = $(sel); if (el) el.value = ''; });
     toast('Workout removed');
     await onReloadAll();
     onSwitchView('dashboard');

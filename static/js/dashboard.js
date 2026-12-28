@@ -1,6 +1,6 @@
 // Dashboard coordinator: top KPIs, searchable Workouts table, and sub-modules (recovery & training).
 
-import { $, $$, efVal, esc, fmtPace, fmtTime, state, typeInfo } from './state.js';
+import { $, $$, addDaysISO, efVal, esc, fmtPace, fmtTime, localISODate, state, typeInfo } from './state.js';
 import { bindRecoveryEvents, redrawRecoveryCharts, renderRecoveryPanels } from './dashboard/recovery.js';
 import { bindTrainingEvents, redrawTrainingCharts, renderTrainingPanels } from './dashboard/training.js';
 import { bindTreadmillEvents, drawTreadmillChart, renderTreadmillCard } from './dashboard/treadmill.js';
@@ -22,7 +22,7 @@ export function redrawDashboardCharts() {
 }
 
 function renderKPIs() {
-  const cutoff7 = new Date(Date.now() - 7 * 86400000).toISOString().slice(0, 10);
+  const cutoff7 = addDaysISO(localISODate(), -6);
   const recent7 = state.workouts.filter(w => w.date >= cutoff7);
   const run7Km = recent7.filter(w => !w.type?.startsWith('cross_')).reduce((a, w) => a + (w.distance_km || 0), 0);
   const all7Min = recent7.reduce((a, w) => a + (w.active_time_s || 0) / 60, 0);

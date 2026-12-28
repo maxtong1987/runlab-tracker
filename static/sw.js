@@ -1,7 +1,7 @@
 // RunLab Tracker Service Worker
 // - Static app shell & fonts: Stale-While-Revalidate (instant startup over cellular/Tailscale)
 // - Read-only /api/* GETs: Network-First with offline cache fallback (fresh data when online)
-const SHELL_CACHE = 'runlab-shell-v8';
+const SHELL_CACHE = 'runlab-shell-v9';
 const API_CACHE = 'runlab-api-v1';
 const FONT_CACHE = 'runlab-fonts-v1';
 

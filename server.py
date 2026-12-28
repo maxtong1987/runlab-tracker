@@ -27,15 +27,15 @@ import google_health  # type: ignore
 from backend.analytics import compute_analytics, delete_local_workout, get_merged_workouts, patch_local_workout
 from backend.career import compute_career_archive
 from backend.storage import (
-    DEFAULT_PLAN,
     GH_CLIENT_FILE,
     GH_TOKEN_FILE,
     PLAN_FILE,
     STATIC_DIR,
-    read_json,
+    read_plan,
     write_json,
 )
 from backend.sync_service import (
+    SyncInProgressError,
     backfill_career_archive,
     backfill_mobility,
     backfill_weather,
@@ -45,6 +45,7 @@ from backend.sync_service import (
 from backend.handoff import consume_tcx_handoff, create_tcx_handoff
 from backend.telemetry import get_or_fetch_archive_telemetry, get_raw_tcx, get_telemetry
 from backend.treadmills import get_treadmills_payload, save_treadmills_payload
+from backend.validation import sanitize_plan
 
 
 MAX_BODY_BYTES = 2 * 1024 * 1024  # 2 MiB cap for JSON request bodies
@@ -183,7 +184,7 @@ class WorkoutHandler(BaseHTTPRequestHandler):
             return
 
         if path == "/api/plan":
-            plan = read_json(PLAN_FILE, DEFAULT_PLAN)
+            plan = read_plan()
             if not PLAN_FILE.exists():
                 write_json(PLAN_FILE, plan)
             self.send_json(plan)
@@ -220,9 +221,13 @@ class WorkoutHandler(BaseHTTPRequestHandler):
 
         if path == "/api/cadence":
             st = qs.get("start_time", [""])[0]
-            dur_s = float(qs.get("duration_s", ["0"])[0] or 0)
             if not st:
                 self.send_json({"error": "Missing start_time"}, status=400)
+                return
+            try:
+                dur_s = max(0.0, float(qs.get("duration_s", ["0"])[0] or 0))
+            except ValueError:
+                self.send_json({"error": "duration_s must be a number"}, status=400)
                 return
             try:
                 self.send_json(get_or_fetch_cadence(st, dur_s))
@@ -291,10 +296,18 @@ class WorkoutHandler(BaseHTTPRequestHandler):
         body = self._read_json_or_send_error()
         if body is None:
             return
+        if not isinstance(body, dict):
+            self.send_json({"error": "Request body must be a JSON object"}, status=400)
+            return
 
         if path == "/api/plan":
-            write_json(PLAN_FILE, body)
-            self.send_json({"ok": True, "plan": body})
+            try:
+                plan = sanitize_plan(body)
+            except ValueError as exc:
+                self.send_json({"error": str(exc)}, status=400)
+                return
+            write_json(PLAN_FILE, plan)
+            self.send_json({"ok": True, "plan": plan})
             return
 
         if path == "/api/treadmills":
@@ -338,6 +351,8 @@ class WorkoutHandler(BaseHTTPRequestHandler):
         if path == "/api/google-health/backfill-career":
             try:
                 self.send_json(backfill_career_archive())
+            except SyncInProgressError as exc:
+                self.send_json({"error": str(exc)}, status=409)
             except Exception as exc:
                 traceback.print_exc()
                 self.send_json({"error": str(exc)}, status=500)
@@ -346,6 +361,8 @@ class WorkoutHandler(BaseHTTPRequestHandler):
         if path == "/api/weather/backfill":
             try:
                 self.send_json(backfill_weather())
+            except SyncInProgressError as exc:
+                self.send_json({"error": str(exc)}, status=409)
             except Exception as exc:
                 self.send_json({"error": str(exc)}, status=500)
             return
@@ -353,6 +370,8 @@ class WorkoutHandler(BaseHTTPRequestHandler):
         if path == "/api/mobility/backfill":
             try:
                 self.send_json(backfill_mobility(days=int(body.get("days") or 120)))
+            except SyncInProgressError as exc:
+                self.send_json({"error": str(exc)}, status=409)
             except Exception as exc:
                 self.send_json({"error": str(exc)}, status=500)
             return
@@ -360,6 +379,8 @@ class WorkoutHandler(BaseHTTPRequestHandler):
         if path == "/api/google-health/sync":
             try:
                 self.send_json(sync_google_health(days=int(body.get("days") or 30)))
+            except SyncInProgressError as exc:
+                self.send_json({"error": str(exc)}, status=409)
             except Exception as exc:
                 traceback.print_exc()
                 self.send_json({"error": str(exc)}, status=500)
@@ -378,7 +399,7 @@ class WorkoutHandler(BaseHTTPRequestHandler):
             return
         try:
             self.send_json({"ok": True, "override": patch_local_workout(body)})
-        except Exception as exc:
+        except ValueError as exc:
             self.send_json({"error": str(exc)}, status=400)
 
     def do_DELETE(self) -> None:

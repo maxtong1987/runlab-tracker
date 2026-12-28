@@ -12,6 +12,7 @@ from backend.storage import (
     PLAN_FILE,
     get_local_tz,
     read_json,
+    read_plan,
 )
 
 import google_health  # type: ignore
@@ -180,12 +181,15 @@ def compute_career_archive() -> dict:
         ARCHIVE_META_FILE.stat().st_mtime,
         CAREER_BIO_FILE.stat().st_mtime if CAREER_BIO_FILE.exists() else 0.0,
         PLAN_FILE.stat().st_mtime if PLAN_FILE.exists() else 0.0,
+        BIOMETRICS_FILE.stat().st_mtime if BIOMETRICS_FILE.exists() else 0.0,
+        # Local calendar day: yearly goal / days_left / year rollover must refresh daily
+        datetime.now(get_local_tz()).date().isoformat(),
     )
     if _CAREER_CACHE["data"] is not None and _CAREER_CACHE["mtime"] == cache_sig:
         return _CAREER_CACHE["data"]
 
     raw = read_json(ARCHIVE_META_FILE, [])
-    plan = read_json(PLAN_FILE, {})
+    plan = read_plan()
     rhr = _resolve_rhr(plan)
     annual_target = float(plan.get("annual_km_goal") or 1000.0)
     local_tz = get_local_tz()

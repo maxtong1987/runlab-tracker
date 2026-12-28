@@ -13,7 +13,7 @@ import urllib.request
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from backend.storage import get_local_tz
+from backend.storage import get_local_tz, write_json
 
 SCOPES = [
     "https://www.googleapis.com/auth/googlehealth.activity_and_fitness.readonly",
@@ -51,10 +51,7 @@ def save_client_credentials(client_file: Path, raw_payload) -> dict:
     if not isinstance(cfg, dict) or not cfg.get("client_id") or not cfg.get("client_secret"):
         raise ValueError("JSON must contain a 'web' or 'installed' object with client_id and client_secret.")
     client_file.parent.mkdir(parents=True, exist_ok=True)
-    tmp = client_file.with_suffix(".tmp")
-    tmp.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
-    os.chmod(tmp, 0o600)
-    tmp.replace(client_file)
+    write_json(client_file, data, mode=0o600)
     redirects = cfg.get("redirect_uris") or []
     return {"ok": True, "redirect_uri": redirects[0] if redirects else ""}
 
@@ -69,11 +66,7 @@ def _load_tokens(token_file: Path) -> dict | None:
 
 
 def _save_tokens(token_file: Path, tokens: dict) -> None:
-    token_file.parent.mkdir(parents=True, exist_ok=True)
-    tmp = token_file.with_suffix(".tmp")
-    tmp.write_text(json.dumps(tokens, indent=2) + "\n", encoding="utf-8")
-    os.chmod(tmp, 0o600)
-    tmp.replace(token_file)
+    write_json(token_file, tokens, mode=0o600)
 
 
 def get_status(client_file: Path, token_file: Path) -> dict:

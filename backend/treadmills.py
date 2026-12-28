@@ -6,17 +6,21 @@ import math
 from typing import Any
 
 from .storage import TREADMILLS_FILE, read_json, write_json
+from .validation import _text, sanitize_treadmill_points
 
 DEFAULT_TREADMILLS: dict[str, Any] = {"treadmills": []}
 
 
 def compute_linear_fit(points: list[dict[str, Any]]) -> dict[str, Any] | None:
     """Compute OLS linear fit (real_kmh = slope * panel_kmh + intercept) for fit-included points."""
-    fit_pts = [
-        (float(p["tm"]), float(p["out"]))
-        for p in (points or [])
-        if p.get("fit", True) is not False and p.get("tm") is not None and p.get("out") is not None
-    ]
+    fit_pts = []
+    for p in points or []:
+        if not isinstance(p, dict) or p.get("fit", True) is False:
+            continue
+        try:
+            fit_pts.append((float(p["tm"]), float(p["out"])))
+        except (KeyError, TypeError, ValueError):
+            continue
     n = len(fit_pts)
     if n < 2:
         return None
@@ -51,7 +55,7 @@ def compute_linear_fit(points: list[dict[str, Any]]) -> dict[str, Any] | None:
 
 def _enrich_treadmill(tm: dict[str, Any]) -> dict[str, Any]:
     out = dict(tm)
-    points = list(tm.get("points") or [])
+    points = [p for p in (tm.get("points") or []) if isinstance(p, dict)] if isinstance(tm.get("points"), list) else []
     out["points"] = points
     out["fit"] = compute_linear_fit(points)
     return out
@@ -71,6 +75,9 @@ def save_treadmills_payload(body: dict[str, Any]) -> dict[str, Any]:
         if not isinstance(item, dict) or not item.get("id") or not item.get("name"):
             raise ValueError("Each treadmill must have 'id' and 'name'")
         copy = {k: v for k, v in item.items() if k != "fit"}
+        copy["id"] = _text(copy["id"], "id", 80)
+        copy["name"] = _text(copy["name"], "name", 120)
+        copy["points"] = sanitize_treadmill_points(copy.get("points"), copy["name"])
         cleaned.append(copy)
     write_json(TREADMILLS_FILE, {"treadmills": cleaned})
     return get_treadmills_payload()
